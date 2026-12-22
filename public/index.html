@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#0E1323">
+  <title>One Last Chance</title>
+  <meta name="claude:search" content="A playable landscape 2D stickman action platformer with touch and keyboard controls. Run, jump and fight through 32 levels and eight bosses, or play Endless, Survival and Challenge modes. Dark neon arcade style.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <canvas id="game" hidden></canvas>
+  <div id="hud" hidden>
+    <div class="hudtop">
+      <div><div id="hp"></div><div class="bar flow"><i id="flow"></i></div></div>
+      <div class="mid"><span class="pill" id="stage"></span> <span class="pill mono" id="timer"></span><div id="goal"></div></div>
+      <div class="row"><span class="pill coin" id="coins"></span><button class="btn icon" id="pausebtn" aria-label="Pause">Ⅱ</button></div>
+    </div>
+    <div id="bossbar" hidden><small id="bossname"></small><div class="bar boss"><i id="bossfill"></i></div></div>
+    <div id="msg"></div>
+    <div id="touch">
+      <div class="pad left"><button data-action="left" aria-label="Left">◀</button><button data-action="right" aria-label="Right">▶</button></div>
+      <div class="pad right">
+        <button data-action="interact" id="usebtn" class="small">USE</button><button data-action="special" id="specialbtn" class="small">✦</button>
+        <button data-action="down" class="small">▼</button><button data-action="attack" class="atk">⚔</button><button data-action="jump" class="jmp">▲</button>
+      </div>
+    </div>
+  </div>
+  <main id="screen"></main>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

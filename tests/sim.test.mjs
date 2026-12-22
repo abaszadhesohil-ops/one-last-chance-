@@ -1,0 +1,100 @@
+/** Headless gameplay tests: runs the compiled simulation in Node (run `npm run build` first). */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+const { World } = await import('../www/js/game/world.js');
+const { input } = await import('../www/js/services/input.js');
+const store = await import('../www/js/services/save.js');
+const { parseSave, resetSave } = store;
+const DT = 1 / 60;
+
+let held = new Set();
+input.held = (a) => held.has(a);
+function step(w, keys, taps) { held = new Set(keys); taps.forEach((a) => input.press(a)); input.step(); w.update(DT); }
+
+const MOVES = [[['right'], []], [['right', 'jump'], ['jump']], [['right', 'jump'], []], [['right'], ['down']], [[], []], [['left'], []], [['left', 'jump'], ['jump']]];
+const KEYS = ['p', 'L', 'time', 'leverOn', 'shards', 'coins', 'checkpoint', 'result', 'messageT'];
+const snap = (w) => structuredClone(Object.fromEntries(KEYS.map((k) => [k, w[k]])));
+const load = (w, s) => Object.assign(w, structuredClone(s));
+
+function progress(w) {
+  const p = w.p, next = w.L.items.find((i) => i.kind === 'shard' && !i.got);
+  const aim = next ? next.x - Math.abs(next.x - p.x) - Math.abs(next.y - p.y - 27) : p.x;
+  return aim + w.shards * 3000 + (w.leverOn ? 3000 : 0);
+}
+/** Best-first search over inputs. Spikes, lasers, icicles and pits are live: only damage-free paths count. Enemies are removed. */
+function solve(level) {
+  resetSave();
+  const w = new World({ mode: 'story', level });
+  w.enemies = []; w.bossIntroPending = false;
+  if (w.L.objective === 'hunt') w.L.objective = 'exit';
+  const goal = w.L.objective === 'boss' ? w.L.arena.x : w.L.exitX;
+  const open = [{ s: snap(w), score: 0 }], seen = new Set();
+  let best = 0, nodes = 0;
+  while (open.length && nodes < 60000) {
+    let bi = 0; for (let i = 1; i < open.length; i++) if (open[i].score > open[bi].score) bi = i;
+    const { s } = open.splice(bi, 1)[0];
+    for (const [keys, taps] of MOVES) {
+      load(w, s); nodes++;
+      const hp = w.p.hp;
+      for (let f = 0; f < 9; f++) step(w, keys, f === 0 ? [...taps, 'interact'] : []);
+      if (w.p.hp < hp) continue; // fell
+      if (w.result?.won || (w.L.objective === 'boss' && w.p.x > goal)) return { ok: true, best: goal, goal };
+      const p = w.p;
+      const key = [p.x >> 3, p.y >> 3, p.jumps, p.onGround, Math.round(p.vx / 120), p.rope ? Math.round(p.rope.angle * 8) + ':' + Math.round(p.rope.vel * 3) : '', w.shards, w.leverOn, p.slide > 0, Math.floor((w.time % 2.6) * 3)].join();
+      if (seen.has(key)) continue;
+      seen.add(key); best = Math.max(best, p.x);
+      open.push({ s: snap(w), score: progress(w) });
+    }
+  }
+  return { ok: false, best: Math.round(best), goal, segment: w.L.solids.filter((q) => Math.abs(q.x - best) < 300).map((q) => `${q.kind}@${q.x},${q.y},${q.w}x${q.h}`) };
+}
+
+for (let i = 0; i < 32; i++) test(`level ${i + 1} can be completed`, () => { const r = solve(i); assert.ok(r.ok, JSON.stringify(r)); });
+
+for (let wi = 0; wi < 8; wi++) test(`boss ${wi + 1} attacks and can be defeated`, () => {
+  resetSave();
+  const w = new World({ mode: 'story', level: wi * 4 + 3 });
+  w.startBoss();
+  const used = new Set();
+  for (let f = 0; f < 60 * 300 && !w.result; f++) {
+    w.p.shield = 1;
+    const b = w.boss; if (b.state === 'act') used.add(b.move);
+    const d = b.x + b.w / 2 - w.p.x;
+    // stand off until the boss has shown every move, then fight
+    const fight = used.size >= Math.min(b.def.moves.length, 3) && f > 60 * 25;
+    step(w, fight && Math.abs(d) > 50 ? [d > 0 ? 'right' : 'left'] : [], fight && f % 24 === 0 ? (Math.abs(b.y + b.h - 360) > 30 ? ['jump', 'attack'] : ['attack']) : fight && f % 24 === 2 ? ['special'] : []);
+  }
+  assert.ok(w.result?.won, `boss hp left ${w.boss.hp}`);
+  assert.ok(used.size >= 2, 'boss used several attacks');
+  assert.equal(store.save.unlocked, Math.min(32, wi * 4 + 5));
+});
+
+test('a boss damages an idle hero until game over', () => {
+  resetSave(); const w = new World({ mode: 'story', level: 3 }); w.startBoss();
+  for (let f = 0; f < 3600 && !w.result; f++) step(w, [], []);
+  assert.equal(w.result?.won, false);
+});
+test('endless keeps generating and frees old objects', () => {
+  resetSave(); const w = new World({ mode: 'endless', level: 0 });
+  let peak = 0;
+  for (let i = 1; i < 200; i++) { w.p.x = i * 400; w.p.y = -200; w.p.vy = 0; w.p.rope = null; w.p.ropeCd = 9; w.p.shield = 9; step(w, [], []); peak = Math.max(peak, w.L.solids.length); }
+  assert.ok(peak < 80, `solids peaked at ${peak}`); assert.ok(w.score > 3000, `score ${w.score} ${w.result?.reason}`);
+});
+test('survival advances waves', () => {
+  resetSave(); const w = new World({ mode: 'survival', level: 0 });
+  for (let n = 0; n < 9; n++) { w.p.shield = 9; step(w, [], []); w.enemies = []; }
+  step(w, [], []); assert.ok(w.wave >= 9); assert.ok(store.save.stats.waveBest >= 9);
+});
+test('attacking kills an enemy and rewards coins', () => {
+  resetSave(); const w = new World({ mode: 'story', level: 0 });
+  const e = w.enemies[0]; w.enemies = [e]; e.y = 320;
+  for (let f = 0; f < 600 && w.enemies.length; f++) { w.p.shield = 9; w.p.x = e.x - 40; w.p.face = 1; step(w, [], f % 25 === 0 ? ['attack'] : []); }
+  assert.equal(w.enemies.length, 0); assert.ok(w.coins >= 5); assert.equal(store.save.stats.kills, 1);
+});
+test('corrupted or hostile save data falls back safely', () => {
+  for (const bad of [null, '', '{', '5', '[]', '{"coins":"lots","skins":7,"upgrades":null}']) {
+    const s = parseSave(bad); assert.equal(s.coins, 0); assert.deepEqual(s.skins, ['classic']); assert.equal(s.upgrades.blade, 0);
+  }
+  const s = parseSave('{"version":1,"coins":50,"unlocked":999,"stars":{"0":3}}');
+  assert.equal(s.coins, 50); assert.equal(s.unlocked, 32); assert.equal(s.stars['0'], 3); assert.equal(s.version, 2);
+});

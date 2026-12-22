@@ -1,0 +1,74 @@
+/** Browser smoke test: real clicks, touch and reload persistence in Chromium (needs Playwright). */
+import { spawn, execSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { mkdirSync } from 'node:fs';
+import assert from 'node:assert/strict';
+const require = createRequire(import.meta.url);
+let pw; try { pw = require('playwright'); } catch { pw = require(execSync('npm root -g').toString().trim() + '/playwright'); }
+const server = spawn('node', ['scripts/serve.mjs'], { env: { ...process.env, PORT: '5199' } });
+await new Promise((r) => server.stdout.once('data', r));
+mkdirSync('shots', { recursive: true });
+const browser = await pw.chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+try {
+  const page = await browser.newPage({ viewport: { width: 844, height: 390 }, hasTouch: true });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('response', (r) => { if (r.status() >= 400) errors.push(r.status() + ' ' + r.url()); });
+  const shot = (n) => page.screenshot({ path: `shots/${n}.png` });
+  const tap = (act) => page.click(`#screen [data-act="${act}"]`);
+  const screen = () => page.evaluate(() => window.__olc.screen);
+  await page.goto('http://localhost:5199');
+  await shot('01_splash');
+  await tap('start'); await page.waitForSelector('[data-act="go:map"]'); await page.waitForTimeout(300); await shot('02_menu');
+  for (const s of ['map', 'modes', 'heroes', 'custom', 'skins', 'daily', 'achievements', 'settings']) {
+    await tap('go:' + s); assert.equal(await screen(), s); await shot('s_' + s); await tap('go:menu');
+  }
+  // shop transactions
+  await tap('go:skins');
+  assert.ok(await page.isDisabled('[data-act="buy:skin:ronin"]'), 'cannot buy without coins');
+  await page.evaluate(() => { window.__olc.save.coins = 5000; }); await tap('go:weapons'); await tap('buy:weapon:katana');
+  await tap('go:upgrades'); await tap('upgrade:vitality');
+  let save = await page.evaluate(() => window.__olc.save);
+  assert.equal(save.weapon, 'katana'); assert.equal(save.coins, 5000 - 1500 - 300); assert.equal(save.upgrades.vitality, 1);
+  await page.reload();
+  save = await page.evaluate(() => window.__olc.save);
+  assert.equal(save.coins, 3200, 'progress survives reload');
+  await tap('start'); await page.waitForSelector('[data-act="go:map"]');
+  // gameplay with real multi-touch (run + jump at once)
+  await tap('intro:story:0');
+  assert.ok(await page.isVisible('[data-action="jump"]'));
+  const cdp = await page.context().newCDPSession(page);
+  const centre = async (a) => { const b = await page.locator(`[data-action="${a}"]`).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+  const x0 = await page.evaluate(() => window.__olc.world.p.x);
+  const right = { ...(await centre('right')), id: 1 }, jump = { ...(await centre('jump')), id: 2 };
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [right] });
+  await page.waitForTimeout(500);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [right, jump] });
+  await page.waitForTimeout(150);
+  const mid = await page.evaluate(() => ({ x: window.__olc.world.p.x, air: !window.__olc.world.p.onGround }));
+  await shot('03_play');
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  assert.ok(mid.x > x0 + 50, 'moved'); assert.ok(mid.air, 'jumped while running');
+  await page.click('#pausebtn'); assert.equal(await screen(), 'pause'); await shot('04_pause');
+  const t = await page.evaluate(() => window.__olc.world.time); await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => window.__olc.world.time), t, 'paused');
+  await tap('go:settings'); await tap('go:pause'); assert.equal(await screen(), 'pause'); await tap('resume');
+  await page.keyboard.press('Escape'); assert.equal(await screen(), 'pause'); await tap('resume');
+  await page.evaluate(() => window.__olc.world.finish(true, 'test')); await page.waitForSelector('text=VICTORY'); await shot('05_victory');
+  await tap('intro:story:1'); await page.evaluate(() => window.__olc.world.finish(false, 'Out of hearts')); await page.waitForSelector('text=GAME OVER'); await shot('06_gameover');
+  await tap('quit');
+  // boss flow
+  await page.evaluate(() => window.__olc.act('intro:story:31')); await shot('07_bossintro'); await tap('fight');
+  await page.waitForTimeout(1800); assert.ok(await page.isVisible('#bossbar')); await shot('08_boss');
+  await page.evaluate(() => window.__olc.act('quit'));
+  // every world renders, plus the other modes
+  for (const lv of [4, 8, 12, 16, 20, 24]) { await page.evaluate((n) => { window.__olc.act(`intro:story:${n}`); window.__olc.world.p.x = 700; window.__olc.world.p.y = 100; }, lv); await page.waitForTimeout(700); await shot(`w_${lv / 4 + 1}`); }
+  for (const m of ['endless', 'survival']) { await page.evaluate((n) => window.__olc.act(`run:${n}:0`), m); await page.waitForTimeout(900); await shot('m_' + m); }
+  assert.ok(await page.evaluate(() => window.__olc.audio.ctx.state === 'running' && window.__olc.audio.played > 5), 'audio playing');
+  // resize
+  await page.setViewportSize({ width: 640, height: 360 }); await page.waitForTimeout(300); await shot('09_small');
+  await page.evaluate(() => window.__olc.act('quit')); await shot('10_small_menu');
+  assert.deepEqual(errors, []);
+  console.log('BROWSER TEST PASSED');
+} finally { await browser.close(); server.kill(); }
