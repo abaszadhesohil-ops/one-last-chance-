@@ -1,41 +1,84 @@
-/** Two-player arena duel. Pure simulation (no DOM): the host runs it and sends state to the guest. */
+/** Two-player arena duel. Pure simulation (no DOM): the host runs it and sends state to the guest,
+ *  or the local AI drives fighter 2. Fighter kit: punch, kick, heavy, grab, block, dash, special, ultimate. */
 export const ARENA_W = 960, FLOOR_Y = 360, ROUNDS_TO_WIN = 2, ROUND_TIME = 60;
 export const PLATFORMS = [{ x: 140, y: 270, w: 170 }, { x: 650, y: 270, w: 170 }, { x: 395, y: 185, w: 170 }];
 const W = 22, H = 54;
 
-export interface Controls { left: boolean; right: boolean; jumpHeld: boolean; jump: number; attack: number; dash: number; special: number; }
-export const noControls = (): Controls => ({ left: false, right: false, jumpHeld: false, jump: 0, attack: 0, dash: 0, special: 0 });
+export interface Controls {
+  left: boolean; right: boolean; jumpHeld: boolean; blockHeld: boolean;
+  jump: number; punch: number; kick: number; heavy: number; dash: number; special: number; ult: number; grab: number;
+}
+export const noControls = (): Controls => ({ left: false, right: false, jumpHeld: false, blockHeld: false, jump: 0, punch: 0, kick: 0, heavy: 0, dash: 0, special: 0, ult: 0, grab: 0 });
+
+export type Move = 'none' | 'punch' | 'kick' | 'heavy' | 'air' | 'grab' | 'ult';
+export type Atk = Exclude<Move, 'none' | 'ult'>;
 export interface Fighter {
   x: number; y: number; vx: number; vy: number; face: number; hp: number; energy: number; wins: number;
-  ground: boolean; jumps: number; attack: number; cool: number; combo: number; comboT: number;
+  ground: boolean; jumps: number; attack: number; cool: number; comboT: number;
   dash: number; dashCd: number; hurt: number; invuln: number; anim: number;
+  move: Move; hitDone: boolean; chain: number; hist: Move[]; comboT2: number;
+  blocking: boolean; guard: number; ult: number; ultT: number; bestCombo: number;
 }
-export type FxType = 'hit' | 'big' | 'jump' | 'land' | 'dash' | 'special' | 'ko' | 'swing';
-export interface FxEvent { type: FxType; x: number; y: number; p: number; n?: number; }
+export type FxType = 'hit' | 'big' | 'jump' | 'land' | 'dash' | 'special' | 'ko' | 'swing'
+  | 'block' | 'perfect' | 'break' | 'grab' | 'ult' | 'ultready' | 'combo' | 'throw';
+export interface FxEvent { type: FxType; x: number; y: number; p: number; n?: number; s?: string; }
 export type Phase = 'ready' | 'fight' | 'round' | 'match';
-export interface ArenaState { f: [Fighter, Fighter]; phase: Phase; t: number; clock: number; round: number; winner: number; events: FxEvent[]; }
+export interface ArenaState {
+  f: [Fighter, Fighter]; phase: Phase; t: number; clock: number; round: number; winner: number; events: FxEvent[];
+}
+
+/** Attack data: damage, forward reach, cooldown, total animation, active hit window, knockback, hurt time. */
+const MV = {
+  punch: { dmg: 8, reach: 58, cool: 0.24, atk: 0.18, a0: 0.05, a1: 0.13, kx: 150, ky: -160, hurtT: 0.18 },
+  kick: { dmg: 10, reach: 70, cool: 0.36, atk: 0.24, a0: 0.08, a1: 0.18, kx: 260, ky: -180, hurtT: 0.24 },
+  heavy: { dmg: 18, reach: 62, cool: 0.78, atk: 0.46, a0: 0.24, a1: 0.36, kx: 430, ky: -380, hurtT: 0.34 },
+  air: { dmg: 10, reach: 60, cool: 0.3, atk: 0.22, a0: 0.05, a1: 0.15, kx: 180, ky: -140, hurtT: 0.2 },
+  grab: { dmg: 12, reach: 46, cool: 1.0, atk: 0.3, a0: 0.08, a1: 0.16, kx: 520, ky: -300, hurtT: 0.3 },
+} as const;
+export const ULT_RADIUS = 200, ULT_DMG = 30, ULT_BLOCKED_DMG = 12, ULT_BURST_AT = 0.4;
+const PERFECT_WINDOW = 0.14, COMBO_WINDOW = 0.8;
+
+const comboName = (h: Move[]): string => {
+  const [a, b, d] = h;
+  if (a === 'punch' && b === 'punch' && d === 'kick') return 'TRIPLE EDGE';
+  if (d === 'heavy') return 'GRAVE BREAKER';
+  if (d === 'kick') return 'HEEL STORM';
+  if (a === 'air') return 'SKY DANCE';
+  if (d === 'grab') return 'IRON GRASP';
+  return 'SHADOW RUSH';
+};
 
 const fighter = (i: number, wins = 0): Fighter => ({ x: i ? 740 : 198, y: FLOOR_Y - H, vx: 0, vy: 0, face: i ? -1 : 1, hp: 100, energy: 0, wins,
-  ground: true, jumps: 0, attack: 0, cool: 0, combo: 0, comboT: 0, dash: 0, dashCd: 0, hurt: 0, invuln: 0, anim: 0 });
+  ground: true, jumps: 0, attack: 0, cool: 0, comboT: 0, dash: 0, dashCd: 0, hurt: 0, invuln: 0, anim: 0,
+  move: 'none', hitDone: false, chain: 0, hist: [], comboT2: 0, blocking: false, guard: 0, ult: 0, ultT: 0, bestCombo: 0 });
 
 export class Arena {
   s: ArenaState = { f: [fighter(0), fighter(1)], phase: 'ready', t: 2.4, clock: ROUND_TIME, round: 1, winner: -1, events: [] };
   private seen: [Controls, Controls] = [noControls(), noControls()];
 
-  rematch(): void { this.s = { f: [fighter(0), fighter(1)], phase: 'ready', t: 2.4, clock: ROUND_TIME, round: 1, winner: -1, events: [] }; }
+  rematch(): void {
+    this.s = { f: [fighter(0), fighter(1)], phase: 'ready', t: 2.4, clock: ROUND_TIME, round: 1, winner: -1, events: [] };
+    this.seen = [noControls(), noControls()];
+  }
 
   step(dt: number, controls: [Controls, Controls]): void {
     const s = this.s;
     // Button presses are counters, so a tap is never lost between network packets.
     const pressed = controls.map((c, i) => {
       const old = this.seen[i]!;
-      const p = { jump: c.jump > old.jump, attack: c.attack > old.attack, dash: c.dash > old.dash, special: c.special > old.special };
+      const p = {
+        jump: c.jump > old.jump, punch: c.punch > old.punch, kick: c.kick > old.kick, heavy: c.heavy > old.heavy,
+        dash: c.dash > old.dash, special: c.special > old.special, ult: c.ult > old.ult, grab: c.grab > old.grab,
+      };
       this.seen[i] = { ...c };
       return p;
     });
-    for (const f of s.f) { f.anim += dt; f.attack -= dt; f.cool -= dt; f.comboT -= dt; f.dashCd -= dt; f.hurt -= dt; f.invuln -= dt; }
+    for (const f of s.f) {
+      f.anim += dt; f.attack -= dt; f.cool -= dt; f.comboT -= dt; f.comboT2 -= dt; f.dashCd -= dt; f.hurt -= dt; f.invuln -= dt; f.guard -= dt;
+      if (f.ultT > 0) this.ultStep(s, s.f.indexOf(f), dt);
+    }
     if (s.phase !== 'fight') {
-      for (let i = 0; i < 2; i++) this.physics(s.f[i]!, 0, false, dt, i);
+      for (let i = 0; i < 2; i++) this.physics(s.f[i]!, 0, false, false, dt, i);
       if (s.phase === 'match') return;
       s.t -= dt;
       if (s.t > 0) return;
@@ -47,15 +90,25 @@ export class Arena {
     for (let i = 0; i < 2; i++) {
       const f = s.f[i]!, c = controls[i]!, p = pressed[i]!;
       f.energy = Math.min(1, f.energy + dt * 0.05);
-      const dir = f.hurt > 0 ? 0 : (c.right ? 1 : 0) - (c.left ? 1 : 0);
+      const busy = f.hurt > 0 || f.attack > 0 || f.ultT > 0;
+      // Blocking: hold on the ground while not busy. A fresh block opens the perfect window.
+      const wantBlock = c.blockHeld && f.ground && !busy && f.dash <= 0;
+      if (wantBlock && !f.blocking) f.guard = PERFECT_WINDOW;
+      f.blocking = wantBlock;
+      const dir = busy || f.blocking ? 0 : (c.right ? 1 : 0) - (c.left ? 1 : 0);
       if (dir && f.dash <= 0) f.face = dir;
-      if (f.hurt <= 0) {
+      if (!busy) {
         if (p.jump && (f.ground || f.jumps < 2)) { f.jumps = f.ground ? 1 : 2; f.vy = -620; f.ground = false; this.fx('jump', f.x + W / 2, f.y + H, i); }
-        if (p.dash && f.dashCd <= 0) { f.dash = 0.2; f.dashCd = 0.9; f.invuln = Math.max(f.invuln, 0.2); this.fx('dash', f.x + W / 2, f.y + H / 2, i); }
-        if (p.attack && f.cool <= 0) this.attack(i);
+        if (p.dash && f.dashCd <= 0) { f.dash = 0.2; f.dashCd = 0.9; f.invuln = Math.max(f.invuln, 0.2); f.blocking = false; this.fx('dash', f.x + W / 2, f.y + H / 2, i); }
+        if (p.ult && f.ult >= 1 && f.ground) this.startUlt(i);
         if (p.special && f.energy >= 1) this.special(i);
+        if (p.punch) f.ground ? this.startAttack(i, 'punch') : this.startAttack(i, 'air');
+        if (p.kick) f.ground ? this.startAttack(i, 'kick') : this.startAttack(i, 'air');
+        if (p.heavy && f.ground) this.startAttack(i, 'heavy');
+        if (p.grab && f.ground) this.startAttack(i, 'grab');
       }
-      this.physics(f, dir, c.jumpHeld, dt, i);
+      this.physics(f, dir, c.jumpHeld, f.blocking, dt, i);
+      if (f.attack > 0 && !f.hitDone) this.tryHit(i);
     }
     const [a, b] = s.f;
     const out = a.hp <= 0 || b.hp <= 0;
@@ -68,10 +121,13 @@ export class Arena {
     }
   }
 
-  private physics(f: Fighter, dir: number, jumpHeld: boolean, dt: number, i: number): void {
+  private physics(f: Fighter, dir: number, jumpHeld: boolean, blocking: boolean, dt: number, i: number): void {
     f.dash -= dt;
     if (f.dash > 0) { f.vx = f.face * 620; f.vy = 0; }
-    else if (f.hurt <= 0) f.vx += (dir * 270 - f.vx) * Math.min(1, dt * (f.ground ? 16 : 10));
+    else if (f.hurt <= 0) {
+      const top = blocking ? 60 : 270;
+      f.vx += (dir * top - f.vx) * Math.min(1, dt * (f.ground ? 16 : 10));
+    }
     if (f.dash <= 0) f.vy = Math.min(900, f.vy + 1800 * dt * (f.vy < 0 && !jumpHeld && f.hurt <= 0 ? 1.7 : 1));
     f.x = Math.max(0, Math.min(ARENA_W - W, f.x + f.vx * dt));
     const bottom = f.y + H, wasAir = !f.ground;
@@ -83,35 +139,118 @@ export class Arena {
     if (f.ground) { if (wasAir) this.fx('land', f.x + W / 2, f.y + H, i); f.jumps = 0; }
   }
 
-  /** Three-hit combo: the third strike hits harder and launches. */
-  private attack(i: number): void {
-    const f = this.s.f[i]!;
-    f.combo = f.comboT > 0 ? (f.combo + 1) % 3 : 0;
-    const finisher = f.combo === 2;
-    f.cool = finisher ? 0.5 : 0.26; f.comboT = 0.6; f.attack = 0.2;
+  /** Starts an attack; the hit lands inside the active window (tryHit). */
+  private startAttack(i: number, move: Atk): void {
+    const f = this.s.f[i]!, m = MV[move]!;
+    f.move = move; f.attack = m.atk; f.cool = Math.max(f.cool, m.cool); f.hitDone = false;
     this.fx('swing', f.x + W / 2 + f.face * 20, f.y + 22, i);
-    const o = this.s.f[1 - i]!, reach = f.face > 0 ? f.x + W : f.x - 58;
-    if (o.x + W > reach && o.x < reach + 58 && o.y + H > f.y - 14 && o.y < f.y + H + 8) {
-      this.damage(1 - i, finisher ? 14 : 8, f.face * (finisher ? 420 : 150), finisher ? -380 : -160, finisher);
-    }
   }
+
+  private tryHit(i: number): void {
+    const f = this.s.f[i]!;
+    if (f.move === 'none' || f.move === 'ult') return;
+    const m = MV[f.move]!;
+    if (f.attack < m.atk - m.a1 || f.attack > m.atk - m.a0) return; // outside active window
+    f.hitDone = true;
+    const o = this.s.f[1 - i]!;
+    const reach = f.face > 0 ? f.x + W : f.x - m.reach;
+    const hitY = o.y + H > f.y - 16 && o.y < f.y + H + 10;
+    const grab = f.move === 'grab';
+    if (!(o.x + W > reach && o.x < reach + m.reach && hitY)) {
+      if (grab) { f.cool = Math.max(f.cool, 0.55); } // whiffed grab is punishable
+      return;
+    }
+    // Grab beats any guard.
+    if (grab) {
+      if (o.blocking) { o.blocking = false; this.fx('break', o.x + W / 2, o.y + 22, 1 - i); }
+      this.damage(1 - i, m.dmg, f.face * m.kx, m.ky, false);
+      this.fx('throw', o.x + W / 2, o.y + 22, 1 - i);
+      this.chainHit(i, 'grab');
+      return;
+    }
+    if (o.blocking) {
+      if (o.guard > 0) { // perfect block: attacker recoils, defender is rewarded
+        f.hurt = 0.4; f.vx = -f.face * 190; f.chain = 0; f.hist = [];
+        o.energy = Math.min(1, o.energy + 0.25); o.ult = Math.min(1, o.ult + 0.15);
+        this.fx('perfect', o.x + W / 2 + o.face * 14, o.y + 24, 1 - i);
+      } else {
+        const chip = Math.max(1, Math.round(m.dmg * 0.2));
+        o.hp = Math.max(0, o.hp - chip); o.ult = Math.min(1, o.ult + 0.03);
+        this.fx('block', o.x + W / 2 + o.face * 14, o.y + 24, 1 - i, chip);
+        if (f.move === 'heavy') { // heavy attacks shatter the guard
+          o.hurt = 0.85; o.blocking = false; o.vx = f.face * 260;
+          this.fx('break', o.x + W / 2, o.y + 22, 1 - i);
+        }
+      }
+      return;
+    }
+    this.damage(1 - i, m.dmg, f.face * m.kx, m.ky, f.move === 'heavy');
+    this.chainHit(i, f.move);
+  }
+
+  /** Combo bookkeeping with anti-repeat: three of the same move resets the chain. */
+  private chainHit(i: number, move: Move): void {
+    const f = this.s.f[i]!;
+    const h = f.hist;
+    const linked = f.comboT2 > 0;
+    if (h.length >= 2 && h[h.length - 1] === move && h[h.length - 2] === move) { // three of a kind resets
+      f.chain = 1; f.hist = [move]; f.comboT2 = COMBO_WINDOW; return;
+    }
+    f.chain = linked || f.chain === 0 ? f.chain + 1 : 1;
+    f.bestCombo = Math.max(f.bestCombo, f.chain);
+    h.push(move); if (h.length > 3) h.shift();
+    f.comboT2 = COMBO_WINDOW;
+    if (f.chain === 3) this.fx('combo', f.x + W / 2, f.y - 10, i, undefined, comboName(h));
+    else if (f.chain > 3 && f.chain % 2 === 1) this.fx('combo', f.x + W / 2, f.y - 10, i, f.chain, `${f.chain} HIT FURY`);
+  }
+
   private special(i: number): void {
     const f = this.s.f[i]!, o = this.s.f[1 - i]!;
     f.energy = 0; f.attack = 0.25; this.fx('special', f.x + W / 2, f.y + H / 2, i);
     const dx = o.x - f.x, dy = o.y - f.y;
     if (Math.hypot(dx, dy) < 170) this.damage(1 - i, 24, (dx < 0 ? -1 : 1) * 480, -420, true);
   }
+
+  private startUlt(i: number): void {
+    const f = this.s.f[i]!;
+    f.ult = 0; f.ultT = 1.0; f.attack = 0; f.hitDone = false; f.invuln = Math.max(f.invuln, 0.35);
+    this.fx('ult', f.x + W / 2, f.y + H / 2, i, undefined, 'LAST CHANCE');
+  }
+
+  /** Ultimate cinematic: windup (dodgeable), then one burst that block reduces. */
+  private ultStep(s: ArenaState, i: number, dt: number): void {
+    const f = s.f[i]!;
+    f.ultT = Math.max(0, f.ultT - dt);
+    if (f.ultT <= ULT_BURST_AT && !f.hitDone) {
+      f.hitDone = true;
+      const o = s.f[1 - i]!;
+      const dx = (o.x + W / 2) - (f.x + W / 2), dy = (o.y + H / 2) - (f.y + H / 2);
+      if (Math.hypot(dx, dy) < ULT_RADIUS) {
+        if (o.dash > 0 && o.invuln > 0) { /* dashed through it */ }
+        else if (o.blocking) {
+          o.hp = Math.max(0, o.hp - ULT_BLOCKED_DMG); o.vx = (dx < 0 ? -1 : 1) * 300; o.vy = -200; o.ground = false;
+          this.fx('block', o.x + W / 2, o.y + 22, 1 - i, ULT_BLOCKED_DMG);
+        } else {
+          o.hp = Math.max(0, o.hp - ULT_DMG); o.hurt = 0.5; o.vx = (dx < 0 ? -1 : 1) * 560; o.vy = -420; o.ground = false; o.dash = 0;
+          o.ult = Math.min(1, o.ult + 0.1);
+          this.fx('big', o.x + W / 2, o.y + 22, 1 - i, ULT_DMG);
+        }
+      }
+    }
+  }
+
   private damage(i: number, amount: number, vx: number, vy: number, big: boolean): void {
     const f = this.s.f[i]!;
-    if (f.invuln > 0 || f.hp <= 0) return;
+    if (f.invuln > 0 || f.hp <= 0 || f.ultT > 0.35) return;
     f.hp = Math.max(0, f.hp - amount); f.hurt = big ? 0.34 : 0.2; f.invuln = big ? 0.6 : 0.12; f.vx = vx; f.vy = vy; f.ground = false; f.dash = 0;
-    f.energy = Math.min(1, f.energy + 0.1);
-    const a = this.s.f[1 - i]!; a.energy = Math.min(1, a.energy + 0.14);
+    f.chain = 0; f.hist = [];
+    f.energy = Math.min(1, f.energy + 0.1); f.ult = Math.min(1, f.ult + 0.05);
+    const a = this.s.f[1 - i]!; a.energy = Math.min(1, a.energy + 0.14); a.ult = Math.min(1, a.ult + 0.09);
     this.fx(big ? 'big' : 'hit', f.x + W / 2, f.y + 22, i, amount);
   }
-  private fx(type: FxType, x: number, y: number, p: number, n?: number): void {
+  private fx(type: FxType, x: number, y: number, p: number, n?: number, s?: string): void {
     const e = this.s.events;
-    e.push({ type, x: Math.round(x), y: Math.round(y), p, n });
+    e.push({ type, x: Math.round(x), y: Math.round(y), p, n, s });
     if (e.length > 40) e.shift();
   }
 }

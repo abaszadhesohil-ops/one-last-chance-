@@ -45,6 +45,16 @@ export class Effects {
     else if (e.type === 'jump' || e.type === 'land') this.dust(e.x, e.y, e.type === 'land' ? 7 : 4);
     else if (e.type === 'dash') { this.dust(e.x, e.y + 24); this.ring(e.x, e.y, color, 30); }
     else if (e.type === 'special') { this.ring(e.x, e.y, color, 170); this.sparks(e.x, e.y, color, 36, 460); this.shake = 10; this.flash = 0.25; }
+    else if (e.type === 'block') { this.ring(e.x, e.y, '#67e8f9', 26); this.sparks(e.x, e.y, '#67e8f9', 4, 180); if (e.n) this.number(e.x, e.y - 20, String(e.n), '#a5f3fc'); }
+    else if (e.type === 'perfect') { this.ring(e.x, e.y, '#f8be00', 44); this.sparks(e.x, e.y, '#fde047', 14, 320); this.flash = Math.max(this.flash, 0.18); this.freeze = Math.max(this.freeze, 0.06); this.shake = Math.max(this.shake, 5); }
+    else if (e.type === 'break') { this.sparks(e.x, e.y, '#ff5a50', 16, 380); this.ring(e.x, e.y, '#ff5a50', 36); this.shake = Math.max(this.shake, 8); }
+    else if (e.type === 'grab' || e.type === 'throw') this.slash(e.x, e.y, dir, '#ff8a7a');
+    else if (e.type === 'ult') {
+      if (e.s) this.number(e.x, e.y - 70, e.s, '#f8be00');
+      this.ring(e.x, e.y, '#f8be00', 130); this.sparks(e.x, e.y, '#fde047', 30, 520); this.shake = 12; this.flash = 0.5; this.freeze = Math.max(this.freeze, 0.4);
+    }
+    else if (e.type === 'combo') { this.number(e.x, e.y, e.s ?? (e.n ? `${e.n} HITS` : ''), '#f8be00'); }
+    else if (e.type === 'ultready') { this.ring(e.x, e.y, '#f8be00', 40); }
     else if (e.type === 'ko') { this.ring(e.x, e.y, '#ffffff', 120); this.sparks(e.x, e.y, color, 40, 500); this.shake = 16; this.flash = 0.5; this.freeze = 0.2; }
   }
   update(dt: number): void {
