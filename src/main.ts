@@ -7,6 +7,8 @@ import { input } from './services/input.js';
 import { World, Run } from './game/world.js';
 import { render, images, drawHero, drawBoss, fx, VIEW_H } from './game/render.js';
 import { Duel } from './duel.js';
+import { ArenaGame, DIFFS, STYLES, ArenaResult } from './arena-local.js';
+import type { Diff, Style } from './game/ai.js';
 import { tr, isFa } from './i18n.js';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -21,6 +23,10 @@ function duelChanged(): void {
   if (duel.status === 'playing') show('duel');
   else if (current === 'duel' || current === 'duelpause' || current === 'duelend' || current === 'lan') show('lan');
 }
+
+const ag = new ArenaGame();
+let arenaResult: ArenaResult | null = null;
+function quitArena(to = 'menu'): void { ag.stop(); arenaResult = null; input.clear(); audio.setTheme(0); show(to); }
 
 /* ---------- screen templates ---------- */
 const btn = (act: string, label: string, cls = '', disabled = false) => `<button class="btn ${cls}" data-act="${act}" ${disabled ? 'disabled' : ''}>${label}</button>`;
@@ -80,11 +86,30 @@ const SCREENS: Record<string, () => string> = {
     return `<button class="card level ${k === 3 ? 'boss' : ''} ${n === save.unlocked - 1 ? 'on' : ''}" data-act="intro:story:${n}" ${n < save.unlocked ? '' : 'disabled'}><h2>${n < save.unlocked ? levelName(n) : '🔒'}</h2><p>${k === 3 ? '☠ ' + tr(WORLDS[selectedWorld]!.boss.name) : tr(OBJECTIVE_TEXT[objectiveOf(n)])}</p><span class="stars">${'★'.repeat(s)}${'☆'.repeat(3 - s)}</span>${save.secrets.includes(n) ? '<i>💎</i>' : ''}</button>`;
   }).join('')}</div>`, 'map', `<span class="pill"><bdi dir=ltr>★ ${totalStars()} / 96</bdi></span>`),
   modes: () => page('GAME MODES', `<div class="grid">
-    <article class="card on"><h3>${tr('LAN Arena')}</h3><p>${tr('Fight a friend on the same Wi-Fi.')}</p>${btn('go:lan', tr('PLAY'), 'gold')}</article>
+    <article class="card on"><h3>${tr('ARENA 1V1')}</h3><p>${tr('Fight the AI. Four difficulties, four styles.')}</p>${btn('go:arena', tr('FIGHT ⚔'), 'gold')}</article>
+    <article class="card"><h3>${tr('LAN Arena')}</h3><p>${tr('Fight a friend on the same Wi-Fi.')}</p>${btn('go:lan', tr('PLAY'), 'gold')}</article>
     <article class="card"><h3>${tr('Story')}</h3><p>${tr('32 levels, 8 bosses.')}</p>${btn('go:map', tr('OPEN MAP'), 'primary')}</article>
     <article class="card"><h3>${tr('Endless')}</h3><p>${tr('Run as far as you can. Best: {0} m', save.stats.endlessBest)}</p>${btn('run:endless:0', tr('START'), 'gold')}</article>
     <article class="card"><h3>${tr('Survival')}</h3><p>${tr('Hold the arena. Best wave: {0}', save.stats.waveBest)}</p>${btn('run:survival:0', tr('START'), 'gold')}</article>
     <article class="card"><h3>${tr('Challenge')}</h3><p>${tr('{0}/{1} won', save.challengesWon.length, CHALLENGES.length)}</p>${btn('go:challenges', tr('VIEW'), 'primary')}</article></div>`),
+  arena: () => {
+    const opts = (vals: readonly string[], cur: string, act: string) => vals.map((v) => btn(`${act}:${v}`, tr(v.toUpperCase()), v === cur ? 'primary' : '')).join('');
+    return page('ARENA 1V1', `<h3>${tr('DIFFICULTY')}</h3><div class="row">${opts(DIFFS, ag.diff, 'arena:diff')}</div>
+      <h3>${tr('OPPONENT STYLE')}</h3><div class="row">${opts(STYLES, ag.style, 'arena:style')}</div>
+      <article class="card"><h3>${tr('HOW TO FIGHT')}</h3><p>${tr('Chain punch, kick and heavy into combos. Hold BLOCK — a perfectly timed block stuns the attacker. GRAB breaks a blocking foe. Fill the gold bar, then unleash your ULTIMATE: it can be blocked or dodged.')}</p></article>
+      <p class="padhelp">⚔ ${tr('PUNCH')} · K ${tr('KICK')} · H ${tr('HEAVY')} » ${tr('DASH')} · B ${tr('BLOCK')} · G ${tr('GRAB')} · ✦ ${tr('SPECIAL')} · ★ ${tr('ULTIMATE')} · ▲ ${tr('JUMP')}</p>
+      ${btn('arena:start', tr('FIGHT ⚔'), 'gold big')}`, 'modes');
+  },
+  arenapause: () => `<section class="overlay"><div class="modal"><h2>${tr('PAUSED')}</h2>${btn('arena:resume', tr('▶ RESUME'), 'gold big')}${btn('arena:quit', tr('⌂ MAIN MENU'))}</div></section>`,
+  arenaend: () => {
+    const r = arenaResult!;
+    return `<section class="result"><small>${tr('ARENA 1V1')} · ${tr(r.diff.toUpperCase())} · ${tr(ag.style.toUpperCase())}</small>
+      <h1><em class="${r.won ? 'gold-text' : ''}">${tr(r.won ? 'VICTORY!' : 'DEFEAT')}</em></h1>
+      <p>${tr('Rounds')} <b><bdi dir=ltr>${r.wins} – ${r.losses}</bdi></b></p>
+      <p>${tr('Best combo')} <b><bdi dir=ltr>×${r.bestCombo}</bdi></b></p>
+      <p>${tr('Coins collected')} <b>+${r.coins}</b></p>
+      <div class="row">${btn('arena:rematch', tr('↻ REMATCH'), 'gold big')}${btn('go:arena', tr('CHANGE RIVAL'))}${btn('arena:quit', tr('⌂ HOME'))}</div></section>`;
+  },
   challenges: () => page('CHALLENGE MODE', `<div class="grid">${CHALLENGES.map((c) => `<article class="card"><h3>${tr(c.name)}</h3><p>${tr(c.desc)}. ${tr('First win: ◉ {0}', c.reward)}</p>${btn(`run:challenge:${c.level}:${c.id}`, save.challengesWon.includes(c.id) ? tr('✓ REPLAY') : tr('START'), 'gold')}</article>`).join('')}</div>`, 'modes'),
   heroes: () => page('CHARACTER SELECT', `<div class="grid">${SKINS.map((s) => {
     const owned = save.skins.includes(s.id);
@@ -109,9 +134,9 @@ const SCREENS: Record<string, () => string> = {
   settings: () => {
     const s = save.settings;
     const slider = (k: string, n: string, v: number, min = 0, max = 1) => `<label>${tr(n)}<input type="range" dir="ltr" min="${min}" max="${max}" step="0.05" value="${v}" data-set="${k}"></label>`;
-    const toggle = (k: 'shake' | 'vibrate', n: string) => `<label>${tr(n)}${btn('toggle:' + k, s[k] ? tr('ON') : tr('OFF'), s[k] ? 'primary' : '')}</label>`;
-    return page('SETTINGS', `<div class="settings">${slider('master', 'Master volume', s.master)}${slider('music', 'Music', s.music)}${slider('sfx', 'Effects', s.sfx)}${slider('buttonScale', 'Touch button size', s.buttonScale, 0.8, 1.3)}${toggle('shake', 'Screen shake')}${toggle('vibrate', 'Vibration')}
-      <label>${tr('Language')}<span class="row">${btn('lang:fa', 'فارسی', isFa() ? 'primary' : '')}${btn('lang:en', 'English', isFa() ? '' : 'primary')}</span></label><p>${tr('Keyboard: A/D or arrows move · Space jump · S slide/dodge · J attack · K special · E use · Esc pause')}</p>${btn('go:privacy', tr('PRIVACY'))}${btn('reset', tr('RESET ALL PROGRESS'), 'danger')}</div>`, settingsFrom);
+    const toggle = (k: 'shake' | 'vibrate' | 'dmg' | 'fxq', n: string) => `<label>${tr(n)}${btn('toggle:' + k, s[k] ? tr('ON') : tr('OFF'), s[k] ? 'primary' : '')}</label>`;
+    return page('SETTINGS', `<div class="settings">${slider('master', 'Master volume', s.master)}${slider('music', 'Music', s.music)}${slider('sfx', 'Effects', s.sfx)}${slider('buttonScale', 'Touch button size', s.buttonScale, 0.8, 1.3)}${toggle('shake', 'Screen shake')}${toggle('vibrate', 'Vibration')}${toggle('dmg', 'Damage numbers')}${toggle('fxq', 'Full effects')}
+      <label>${tr('Language')}<span class="row">${btn('lang:fa', 'فارسی', isFa() ? 'primary' : '')}${btn('lang:en', 'English', isFa() ? '' : 'primary')}</span></label><p>${tr('Keyboard: A/D or arrows move · Space jump · S slide/dash · J punch · K kick · L heavy · B block · G grab · C special · U ultimate · E use · Esc pause')}</p>${btn('go:privacy', tr('PRIVACY'))}${btn('reset', tr('RESET ALL PROGRESS'), 'danger')}</div>`, settingsFrom);
   },
   privacy: () => page('PRIVACY', `<div class="settings">${[1, 2, 3, 4].map((i) => `<p>${tr('privacy.' + i) === 'privacy.' + i ? PRIVACY_EN[i - 1] : tr('privacy.' + i)}</p>`).join('')}</div>`, 'settings'),
   language: () => `<section class="splash lang"><h1>ONE LAST<br><em>CHANCE</em></h1><p dir="rtl">زبان بازی را انتخاب کن</p><p>Choose your language</p><div class="row">${btn('lang:fa', 'فارسی', 'gold big')}${btn('lang:en', 'English', 'primary big')}</div></section>`,
@@ -161,8 +186,8 @@ function show(name: string): void {
   screenEl.dir = isFa() ? 'rtl' : 'ltr';
   screenEl.innerHTML = name ? SCREENS[name]!() : '';
   screenEl.hidden = !name || name === 'duel';
-  const dueling = duel.status === 'playing';
-  hud.hidden = !(dueling ? name === 'duel' : world && (name === '' || name === 'pause'));
+  const dueling = duel.status === 'playing' || ag.playing;
+  hud.hidden = !(dueling ? name === 'duel' || name === '' || name === 'arenapause' : world && (name === '' || name === 'pause'));
   hud.classList.toggle('duel', dueling);
   canvas.hidden = !world && !dueling;
   const body = screenEl.querySelector('.body'); if (body) body.scrollTop = keep;
@@ -184,6 +209,7 @@ function quit(to = 'menu'): void { if (world && !world.result && world.coins) { 
 function pause(): void { if (world && !world.result && current === '') { paused = true; input.clear(); show('pause'); } }
 function resume(): void { paused = false; input.clear(); show(''); }
 function back(): boolean {
+  if (ag.playing) { if (current === '') show('arenapause'); else if (current === 'arenapause') show(''); else if (current === 'arenaend') quitArena(); return true; }
   if (current === '') pause(); else if (current === 'pause') resume(); else if (current === 'settings' && settingsFrom === 'pause') show('pause');
   else if (current === 'duel') show('duelpause'); else if (current === 'duelpause') show('duel'); else if (current === 'duelend' || current === 'lan') { duel.leave(); duel.message = ''; show('menu'); }
   else if (current === 'privacy') show('settings');
@@ -220,6 +246,14 @@ function act(a: string): void {
       else if (x === 'rematch') { duel.rematch(); }
       else if (x === 'leave') { duel.leave(); duel.message = ''; audio.setTheme(0); show('menu'); }
       return;
+    case 'arena':
+      if (x === 'start' || x === 'rematch') { audio.unlock(); arenaResult = null; ag.start(ag.diff, ag.style); show(''); }
+      else if (x === 'diff') { ag.diff = y as Diff; persist(); show('arena'); }
+      else if (x === 'style') { ag.style = y as Style; persist(); show('arena'); }
+      else if (x === 'resume') { input.clear(); show(''); }
+      else if (x === 'quit') quitArena();
+      else show('arena');
+      return;
     case 'go':
       if (current === 'lan') { duel.leave(); duel.message = ''; }
       if (world && x !== 'settings') { if (current === 'settings' && x === 'pause') { show('pause'); return; } quit(x); return; }
@@ -244,7 +278,7 @@ function act(a: string): void {
     }
     case 'claim': { const k = ACHIEVEMENTS.find((q) => q.id === x)!; if (save.claimed.includes(x) || save.stats[k.stat] < k.goal) return; save.claimed.push(x); save.coins += k.reward; audio.play('win'); break; }
     case 'daily': { const d = dailies().find((q) => q.id === x)!; if (d.claimed || d.have < d.goal) return; save.daily.claimed.push(x); save.coins += d.reward; audio.play('win'); break; }
-    case 'toggle': save.settings[x as 'shake' | 'vibrate'] = !save.settings[x as 'shake' | 'vibrate']; break;
+    case 'toggle': save.settings[x as 'shake' | 'vibrate' | 'dmg' | 'fxq'] = !save.settings[x as 'shake' | 'vibrate' | 'dmg' | 'fxq']; break;
     case 'mute': save.settings[x as 'music' | 'sfx'] = save.settings[x as 'music' | 'sfx'] ? 0 : 0.7; break;
     case 'reset': { // two taps: native confirm() is blocked in some web views
       const el = screenEl.querySelector<HTMLElement>('[data-act="reset"]')!;
@@ -280,10 +314,24 @@ function resize(): void {
 function frame(ts: number): void {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (ts - last) / 1000 || 0); last = ts;
+  if (ag.playing) {
+    if (!arenaResult && current !== 'arenapause') {
+      const over = ag.update(dt);
+      if (over) { arenaResult = ag.finish(); input.clear(); show('arenaend'); }
+    }
+    ag.draw(ctx);
+    const me = ag.state.f[0]!;
+    $('duelspecial').classList.toggle('ready', me.energy >= 1);
+    $('ultbtn').classList.toggle('ready', me.ult >= 1);
+    return;
+  }
   if (duel.status === 'playing') {
     const over = duel.update(dt);
     if (duel.status !== 'playing') return;
     duel.draw(ctx);
+    const me = duel.state.f[duel.me]!;
+    $('duelspecial').classList.toggle('ready', me.energy >= 1);
+    $('ultbtn').classList.toggle('ready', me.ult >= 1);
     if (over !== duelOver) { duelOver = over; input.clear(); show(over ? 'duelend' : 'duel'); }
     return;
   }
@@ -323,13 +371,13 @@ document.addEventListener('input', (e) => {
   if (!k) return;
   (save.settings as unknown as Record<string, number>)[k] = +el.value; applyScale(); persist();
 });
-$('pausebtn').addEventListener('click', () => { if (current === 'duel') show('duelpause'); else pause(); });
+$('pausebtn').addEventListener('click', () => { if (current === 'duel') show('duelpause'); else if (ag.playing && current === '' && !arenaResult) show('arenapause'); else pause(); });
 input.attach($('touch'));
 addEventListener('keydown', (e) => { if (e.code === 'Escape' || e.code === 'KeyP') back(); });
 addEventListener('resize', () => { resize(); if (world) draw(); });
 addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('touchmove', (e) => { if (!(e.target as HTMLElement).closest('.body, input')) e.preventDefault(); }, { passive: false });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { if (duel.status !== 'idle') { duel.leave(); duel.message = 'Match closed: the game went to the background'; show('lan'); } pause(); audio.suspend(); } else audio.resume(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (duel.status !== 'idle') { duel.leave(); duel.message = 'Match closed: the game went to the background'; show('lan'); } if (ag.playing && !arenaResult && current === '') show('arenapause'); pause(); audio.suspend(); } else audio.resume(); });
 // Android hardware back button when running inside Capacitor.
 type CapApp = { addListener(n: string, f: () => void): void; exitApp(): void };
 const capApp = (window as unknown as { Capacitor?: { Plugins?: { App?: CapApp } } }).Capacitor?.Plugins?.App;
@@ -338,4 +386,4 @@ capApp?.addListener('backButton', () => { if (!back()) capApp.exitApp(); });
 applyScale(); resize(); $('usebtn').textContent = tr('USE'); show(save.settings.lang ? 'splash' : 'language'); requestAnimationFrame(frame);
 
 /** Test hook used by tests/e2e.mjs. */
-(window as unknown as { __olc: unknown }).__olc = { get world() { return world; }, get save() { return save; }, get screen() { return current; }, duel, audio, input, act };
+(window as unknown as { __olc: unknown }).__olc = { get world() { return world; }, get save() { return save; }, get screen() { return current; }, duel, arena: ag, audio, input, act };
