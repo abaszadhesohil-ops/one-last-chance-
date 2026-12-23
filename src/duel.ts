@@ -45,7 +45,7 @@ export class Duel {
   }
   async host(): Promise<void> {
     const link = this.open(); this.me = 0; this.status = 'hosting'; this.message = 'Waiting for the other player…'; this.changed();
-    try { this.address = await link.host(); } catch (e) { if (this.link === link) this.fail(`Could not open a room. ${(e as Error).message ?? ''}`); return; }
+    try { this.address = await link.host(); } catch { if (this.link === link) this.fail('Could not open a room.'); return; }
     this.changed();
   }
   async search(): Promise<void> {

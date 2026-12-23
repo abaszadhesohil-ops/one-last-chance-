@@ -14,7 +14,7 @@ try {
   const errors = [];
   const open = async () => {
     const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message));
-    await p.goto('http://localhost:5198'); await p.click('[data-act="start"] >> nth=0'); await p.click('[data-act="go:lan"]'); return p;
+    await p.goto('http://localhost:5198'); if (await p.isVisible('[data-act="lang:en"]')) await p.click('[data-act="lang:en"]'); await p.click('[data-act="start"] >> nth=0'); await p.click('[data-act="go:lan"]'); return p;
   };
   const a = await open(), b = await open();
   await a.click('[data-act="lan:host"]'); await b.click('[data-act="lan:search"]');

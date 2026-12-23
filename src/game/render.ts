@@ -1,6 +1,7 @@
 /** Canvas renderer: parallax art, level geometry, animated stickmen, bosses, effects. */
 import { WORLDS } from '../data/worlds.js';
 import { SCARVES, Skin } from '../data/items.js';
+import { tr } from '../i18n.js';
 import { save } from '../services/save.js';
 import { World, Boss, Enemy } from './world.js';
 import { FLOOR, Solid } from './level.js';
@@ -201,12 +202,12 @@ export function render(c: Ctx, w: World, viewW: number, camX: number): void {
     } else if (i.kind === 'heart') { c.fillStyle = '#de3730'; c.font = '24px sans-serif'; c.textAlign = 'center'; c.fillText('♥', i.x, i.y + bob + 8); }
     else if (i.kind === 'crate') { c.fillStyle = '#92400e'; c.fillRect(i.x - 16, i.y - 16, 32, 32); c.strokeStyle = '#fbbf24'; c.lineWidth = 2; c.strokeRect(i.x - 14, i.y - 14, 28, 28); line(c, [i.x - 14, i.y - 14, i.x + 14, i.y + 14]); }
     else if (i.kind === 'checkpoint') { c.strokeStyle = '#cbd5e1'; c.lineWidth = 4; line(c, [i.x, i.y, i.x, i.y - 66]); c.fillStyle = i.got ? '#16a34a' : '#8b90a0'; c.beginPath(); c.moveTo(i.x, i.y - 66); c.lineTo(i.x + 30, i.y - 56); c.lineTo(i.x, i.y - 46); c.fill(); }
-    else { c.strokeStyle = '#cbd5e1'; c.lineWidth = 6; line(c, [i.x, i.y, i.x + (i.got ? 18 : -18), i.y - 34]); c.fillStyle = i.got ? '#16a34a' : '#de3730'; c.beginPath(); c.arc(i.x + (i.got ? 18 : -18), i.y - 36, 7, 0, 7); c.fill(); if (!i.got && Math.abs(w.p.x - i.x) < 60) label(c, 'USE', i.x, i.y - 58); }
+    else { c.strokeStyle = '#cbd5e1'; c.lineWidth = 6; line(c, [i.x, i.y, i.x + (i.got ? 18 : -18), i.y - 34]); c.fillStyle = i.got ? '#16a34a' : '#de3730'; c.beginPath(); c.arc(i.x + (i.got ? 18 : -18), i.y - 36, 7, 0, 7); c.fill(); if (!i.got && Math.abs(w.p.x - i.x) < 60) label(c, tr('USE'), i.x, i.y - 58); }
   }
   if (Number.isFinite(w.L.exitX) && w.L.objective !== 'boss') {
     const ok = w.objectiveMet(), x = w.L.exitX + 16;
     c.strokeStyle = ok ? '#8d4fff' : '#6b7280'; c.lineWidth = 6; c.shadowColor = c.strokeStyle; c.shadowBlur = 18;
-    c.beginPath(); c.ellipse(x, FLOOR - 48, 24 + Math.sin(t * 5) * 2, 46, 0, 0, 7); c.stroke(); c.shadowBlur = 0; label(c, ok ? 'EXIT' : 'LOCKED', x, FLOOR - 104);
+    c.beginPath(); c.ellipse(x, FLOOR - 48, 24 + Math.sin(t * 5) * 2, 46, 0, 0, 7); c.stroke(); c.shadowBlur = 0; label(c, tr(ok ? 'EXIT' : 'LOCKED'), x, FLOOR - 104);
   }
   for (const e of w.enemies) if (vis(e.x, e.w)) drawEnemy(c, e, t);
   if (w.boss && !w.boss.dead) drawBoss(c, w.boss, t);

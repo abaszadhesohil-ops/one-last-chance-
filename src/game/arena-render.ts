@@ -2,6 +2,7 @@
 import { ArenaState, ARENA_W, FLOOR_Y, PLATFORMS } from './arena.js';
 import { drawHero, images, fx, Pose, VIEW_H } from './render.js';
 import { glow, weather, vignette } from './fx.js';
+import { tr } from '../i18n.js';
 import { block } from './textures.js';
 import { SKINS } from '../data/items.js';
 
@@ -47,10 +48,10 @@ export function renderArena(c: Ctx, s: ArenaState, w: number, h: number, t: numb
     const bar = (yy: number, hh: number, v: number, col: string) => { c.fillStyle = '#080d1dd0'; c.fillRect(x, yy, bw, hh); c.fillStyle = col; const len = (bw - 4) * v; c.fillRect(i ? x + bw - 2 - len : x + 2, yy + 2, len, hh - 4); };
     bar(22, 18, f.hp / 100, look.color); bar(44, 8, f.energy, f.energy >= 1 ? '#d2bbff' : '#6001d1');
     c.font = '800 13px "Exo 2",system-ui,sans-serif'; c.textAlign = i ? 'right' : 'left'; c.fillStyle = '#fff';
-    c.fillText(`${look.name}${i === me ? ' (YOU)' : ''}  ${'●'.repeat(f.wins)}${'○'.repeat(Math.max(0, 2 - f.wins))}`, i ? x + bw : x, 68);
+    c.fillText(`${tr(look.name)}${i === me ? ` (${tr('YOU')})` : ''}  ${'●'.repeat(f.wins)}${'○'.repeat(Math.max(0, 2 - f.wins))}`, i ? x + bw : x, 68);
   });
   c.textAlign = 'center'; c.fillStyle = '#fff'; c.font = '900 30px "Exo 2",system-ui,sans-serif'; c.fillText(String(Math.max(0, Math.ceil(s.clock))), ARENA_W / 2, 42);
-  const banner = s.phase === 'ready' ? (s.t > 0.8 ? `ROUND ${s.round}` : 'FIGHT!') : s.phase === 'fight' ? '' : s.winner < 0 ? 'DRAW' : `${LOOKS[s.winner]!.name} ${s.phase === 'match' ? 'WINS THE MATCH' : 'WINS THE ROUND'}`;
+  const banner = s.phase === 'ready' ? (s.t > 0.8 ? tr('ROUND {0}', s.round) : tr('FIGHT!')) : s.phase === 'fight' ? '' : s.winner < 0 ? tr('DRAW') : tr(s.phase === 'match' ? '{0} WINS THE MATCH' : '{0} WINS THE ROUND', tr(LOOKS[s.winner]!.name));
   if (banner) { c.font = 'italic 900 46px "Exo 2",system-ui,sans-serif'; c.lineWidth = 8; c.strokeStyle = '#080d1d'; c.strokeText(banner, ARENA_W / 2, 140); c.fillStyle = '#f8be00'; c.fillText(banner, ARENA_W / 2, 140); }
   c.restore();
 }

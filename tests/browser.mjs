@@ -19,6 +19,7 @@ try {
   const tap = (act) => page.click(`#screen [data-act="${act}"]`);
   const screen = () => page.evaluate(() => window.__olc.screen);
   await page.goto('http://localhost:5199');
+  await shot('00_language'); await tap('lang:en');
   await shot('01_splash');
   await tap('start'); await page.waitForSelector('[data-act="go:map"]'); await page.waitForTimeout(300); await shot('02_menu');
   for (const s of ['map', 'modes', 'heroes', 'custom', 'skins', 'daily', 'achievements', 'settings']) {
@@ -69,6 +70,15 @@ try {
   // resize
   await page.setViewportSize({ width: 640, height: 360 }); await page.waitForTimeout(300); await shot('09_small');
   await page.evaluate(() => window.__olc.act('quit')); await shot('10_small_menu');
+  // Persian: chosen language is applied, remembered, and the screens render right-to-left
+  await page.setViewportSize({ width: 844, height: 390 });
+  await tap('go:settings'); await tap('lang:fa'); await shot('fa_settings'); await page.reload();
+  assert.equal(await screen(), 'splash', 'language is remembered'); await shot('fa_splash');
+  await tap('start'); await page.waitForSelector('[data-act="go:map"]'); await page.waitForTimeout(300); await shot('fa_menu');
+  assert.equal(await page.getAttribute('#screen', 'dir'), 'rtl');
+  for (const s of ['map', 'modes', 'skins', 'lan', 'achievements']) { await tap('go:' + s); await shot('fa_' + s); await tap('go:menu'); }
+  await page.evaluate(() => window.__olc.act('intro:story:0')); await page.waitForTimeout(500); await shot('fa_play');
+  await page.evaluate(() => window.__olc.world.finish(true, 'Cleared')); await page.waitForSelector('text=پیروزی'); await shot('fa_victory');
   assert.deepEqual(errors, []);
   console.log('BROWSER TEST PASSED');
 } finally { await browser.close(); server.kill(); }

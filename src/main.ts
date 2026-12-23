@@ -7,6 +7,7 @@ import { input } from './services/input.js';
 import { World, Run } from './game/world.js';
 import { render, images, drawHero, drawBoss, fx, VIEW_H } from './game/render.js';
 import { Duel } from './duel.js';
+import { tr, isFa } from './i18n.js';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('game'), ctx = canvas.getContext('2d')!;
@@ -24,14 +25,14 @@ function duelChanged(): void {
 /* ---------- screen templates ---------- */
 const btn = (act: string, label: string, cls = '', disabled = false) => `<button class="btn ${cls}" data-act="${act}" ${disabled ? 'disabled' : ''}>${label}</button>`;
 const coinPill = () => `<span class="pill coin">◉ ${save.coins.toLocaleString('en-US')}</span>`;
-const header = (title: string, back = 'menu', extra = coinPill()) => `<header>${btn('go:' + back, '←', 'icon')}<h2>${title}</h2><div class="grow"></div>${extra}</header>`;
+const header = (title: string, back = 'menu', extra = coinPill()) => `<header>${btn('go:' + back, '←', 'icon')}<h2>${tr(title)}</h2><div class="grow"></div>${extra}</header>`;
 const page = (title: string, body: string, back = 'menu', extra?: string) => `<section class="page">${header(title, back, extra)}<div class="body">${body}</div></section>`;
 const art = (name: string, body: string, cls = '') => `<section class="art ${cls}" style="background-image:url(img/${name}.webp)">${body}</section>`;
-const shopTabs = (on: string) => `<nav class="tabs">${[['skins', 'SKINS'], ['weapons', 'WEAPONS'], ['upgrades', 'UPGRADES']].map(([id, n]) => btn('go:' + id, n!, id === on ? 'primary' : '')).join('')}</nav>`;
+const shopTabs = (on: string) => `<nav class="tabs">${[['skins', 'SKINS'], ['weapons', 'WEAPONS'], ['upgrades', 'UPGRADES']].map(([id, n]) => btn('go:' + id, tr(n!), id === on ? 'primary' : '')).join('')}</nav>`;
 const bar = (v: number) => `<div class="bar"><i style="width:${Math.min(100, v * 100)}%"></i></div>`;
 const buyCard = (kind: string, id: string, name: string, desc: string, price: number, owned: boolean, equipped: boolean, preview: string) =>
-  `<article class="card ${equipped ? 'on' : ''}">${preview}<h3>${name}</h3><p>${desc}</p>${equipped ? btn('noop', '✓ EQUIPPED', 'ok', true)
-    : owned ? btn(`equip:${kind}:${id}`, 'EQUIP', 'primary') : btn(`buy:${kind}:${id}`, `◉ ${price.toLocaleString('en-US')}`, 'gold', save.coins < price)}</article>`;
+  `<article class="card ${equipped ? 'on' : ''}">${preview}<h3>${tr(name)}</h3><p>${desc}</p>${equipped ? btn('noop', tr('✓ EQUIPPED'), 'ok', true)
+    : owned ? btn(`equip:${kind}:${id}`, tr('EQUIP'), 'primary') : btn(`buy:${kind}:${id}`, `◉ ${price.toLocaleString('en-US')}`, 'gold', save.coins < price)}</article>`;
 const heroCanvas = (skin: string) => `<canvas class="preview" width="110" height="90" data-skin="${skin}"></canvas>`;
 
 function dailies() {
@@ -43,99 +44,111 @@ function dailies() {
 }
 const claimable = () => dailies().filter((d) => d.have >= d.goal && !d.claimed).length;
 
+const PRIVACY_EN = [
+  'This game collects no personal information, has no accounts and shows no ads.',
+  'Progress is stored only on this device and is erased by “Reset all progress”.',
+  'Network and Wi-Fi access are used only to connect two phones in the LAN arena. Your local address and button presses are sent only to the other phone.',
+  'Vibration is used only as hit feedback.',
+];
 const SCREENS: Record<string, () => string> = {
-  splash: () => `<section class="splash" data-act="start"><small>ONE SHADOW · ONE SCARF · THIRTY-TWO TRIALS</small><h1>ONE LAST<br><em>CHANCE</em></h1>${btn('start', 'TAP TO ENTER →', 'gold big')}</section>`,
-  loading: () => art('gameplay_hud', `<div class="bottom"><h2>LOADING…</h2><p>Tip: tap ▼ while running to slide under walls. Tap it standing still or mid-air to dodge.</p><div class="bar"><i id="load" style="width:0%"></i></div></div>`),
-  menu: () => art('main_menu', `<div class="top">${btn('go:daily', `📅 DAILY${claimable() ? ` <b class="badge">${claimable()}</b>` : ''}`)}${btn('go:achievements', '🏆 TROPHIES')}<div class="grow"></div>${coinPill()}${btn('go:settings', '⚙', 'icon')}</div>
-    <div class="menu"><small>STAGE ${levelName(save.unlocked - 1)} · ${WORLDS[worldOf(save.unlocked - 1)]!.name.toUpperCase()}</small><h1>ONE LAST<br><em>CHANCE</em></h1>
-    ${btn(`intro:story:${save.unlocked - 1}`, 'PLAY ▶', 'gold big')}
-    <div class="row">${btn('go:map', 'STORY MAP')}${btn('go:modes', 'MODES')}${btn('go:lan', '⚔ LAN ARENA', 'primary')}</div>
-    <div class="row">${btn('go:heroes', 'HERO')}${btn('go:custom', 'CUSTOMIZE')}${btn('go:skins', 'SHOP')}</div></div>`, 'menu-art'),
+  splash: () => `<section class="splash" data-act="start"><small>${tr('ONE SHADOW · ONE SCARF · THIRTY-TWO TRIALS')}</small><h1>ONE LAST<br><em>CHANCE</em></h1>${btn('start', tr('TAP TO ENTER →'), 'gold big')}</section>`,
+  loading: () => art('gameplay_hud', `<div class="bottom"><h2>${tr('LOADING…')}</h2><p>${tr('Tip: tap ▼ while running to slide under walls. Tap it standing still or mid-air to dodge.')}</p><div class="bar"><i id="load" style="width:0%"></i></div></div>`),
+  menu: () => art('main_menu', `<div class="top">${btn('go:daily', `${tr('📅 DAILY')}${claimable() ? ` <b class="badge">${claimable()}</b>` : ''}`)}${btn('go:achievements', tr('🏆 TROPHIES'))}<div class="grow"></div>${coinPill()}${btn('go:settings', '⚙', 'icon')}</div>
+    <div class="menu"><small>${tr('STAGE {0}', levelName(save.unlocked - 1))} · ${tr(WORLDS[worldOf(save.unlocked - 1)]!.name).toUpperCase()}</small><h1>ONE LAST<br><em>CHANCE</em></h1>
+    ${btn(`intro:story:${save.unlocked - 1}`, tr('PLAY ▶'), 'gold big')}
+    <div class="row">${btn('go:map', tr('STORY MAP'))}${btn('go:modes', tr('MODES'))}${btn('go:lan', tr('⚔ LAN ARENA'), 'primary')}</div>
+    <div class="row">${btn('go:heroes', tr('HERO'))}${btn('go:custom', tr('CUSTOMIZE'))}${btn('go:skins', tr('SHOP'))}</div></div>`, 'menu-art'),
   lan: () => {
     const s = duel.status, ip = duel.address;
-    const body = s === 'idle' ? `<div class="grid"><article class="card"><h3>Create room</h3><p>This phone hosts the match.</p>${btn('lan:host', 'HOST', 'gold big')}</article>
-        <article class="card"><h3>Join room</h3><p>Find a friend's room.</p>${btn('lan:search', 'SEARCH', 'primary big')}</article></div>`
-      : s === 'hosting' ? `<article class="card"><h3>Room is open</h3><p>On the other phone: LAN ARENA → SEARCH.</p>${ip ? `<p>If it does not appear, type this address there: <b class="mono">${ip.replace(/[^\w.\-]/g, '')}</b></p>` : ''}${btn('lan:cancel', 'CANCEL')}</article>`
-      : `<div class="settings">${duel.rooms.map((r) => btn('lan:join:' + r.replace(/[^\w.\-]/g, ''), `▶ JOIN ${r.replace(/[^\w.\-]/g, '')}`, 'gold big')).join('')}
-        <div class="row"><input id="ip" inputmode="decimal" placeholder="192.168.1.5" aria-label="Room address">${btn('lan:manual', 'JOIN', 'primary')}${btn('lan:cancel', 'CANCEL')}</div></div>`;
-    return page('LAN ARENA', `<p>Two players on the same Wi-Fi or hotspot. No internet needed. Best of three rounds.</p><p><b>${duel.message}</b></p>${body}`);
+    const body = s === 'idle' ? `<div class="grid"><article class="card"><h3>${tr('Create room')}</h3><p>${tr('This phone hosts the match.')}</p>${btn('lan:host', tr('HOST'), 'gold big')}</article>
+        <article class="card"><h3>${tr('Join room')}</h3><p>${tr('Find a friend\'s room.')}</p>${btn('lan:search', tr('SEARCH'), 'primary big')}</article></div>`
+      : s === 'hosting' ? `<article class="card"><h3>${tr('Room is open')}</h3><p>${tr('On the other phone: LAN ARENA → SEARCH.')}</p>${ip ? `<p>${tr('If it does not appear, type this address there:')} <b class="mono" dir="ltr">${ip.replace(/[^\w.\-]/g, '')}</b></p>` : ''}${btn('lan:cancel', tr('CANCEL'))}</article>`
+      : `<div class="settings">${duel.rooms.map((r) => btn('lan:join:' + r.replace(/[^\w.\-]/g, ''), tr('▶ JOIN {0}', `<bdi dir=ltr>${r.replace(/[^\w.\-]/g, '')}</bdi>`), 'gold big')).join('')}
+        <div class="row"><input id="ip" inputmode="decimal" dir="ltr" placeholder="192.168.1.5" aria-label="${tr('Room address')}">${btn('lan:manual', tr('JOIN'), 'primary')}${btn('lan:cancel', tr('CANCEL'))}</div></div>`;
+    return page('LAN ARENA', `<p>${tr('Two players on the same Wi-Fi or hotspot. No internet needed. Best of three rounds.')}</p><p><b>${reasonText(duel.message)}</b></p>${body}`);
   },
   duel: () => '',
-  duelpause: () => `<section class="overlay"><div class="modal"><h2>LEAVE MATCH?</h2><p>The match keeps running.</p>${btn('lan:resume', 'KEEP FIGHTING', 'gold big')}${btn('lan:leave', 'LEAVE')}</div></section>`,
-  duelend: () => `<section class="duelend">${btn('lan:rematch', '↻ REMATCH', 'gold big')}${btn('lan:leave', 'LEAVE')}</section>`,
+  duelpause: () => `<section class="overlay"><div class="modal"><h2>${tr('LEAVE MATCH?')}</h2><p>${tr('The match keeps running.')}</p>${btn('lan:resume', tr('KEEP FIGHTING'), 'gold big')}${btn('lan:leave', tr('LEAVE'))}</div></section>`,
+  duelend: () => `<section class="duelend">${btn('lan:rematch', tr('↻ REMATCH'), 'gold big')}${btn('lan:leave', tr('LEAVE'))}</section>`,
   map: () => art('story_mode_map', page('STORY MODE MAP', `<div class="grid">${WORLDS.map((w, i) => {
     const open = save.unlocked > i * 4, stars = [0, 1, 2, 3].reduce((a, k) => a + (save.stars[i * 4 + k] ?? 0), 0);
-    return `<button class="card world" data-act="world:${i}" ${open ? '' : 'disabled'}><small>CHAPTER ${i + 1}</small><h3>${w.name}</h3><p>${open ? w.hint : '🔒 Clear the previous chapter'}</p><span>★ ${stars}/12</span></button>`;
-  }).join('')}</div>`, 'menu', `<span class="pill">★ ${totalStars()} / 96</span>`)),
+    return `<button class="card world" data-act="world:${i}" ${open ? '' : 'disabled'}><small>${tr('CHAPTER {0}', i + 1)}</small><h3>${tr(w.name)}</h3><p>${open ? tr(w.hint) : tr('🔒 Clear the previous chapter')}</p><span><bdi dir=ltr>★ ${stars}/12</bdi></span></button>`;
+  }).join('')}</div>`, 'menu', `<span class="pill"><bdi dir=ltr>★ ${totalStars()} / 96</bdi></span>`)),
   levels: () => page('LEVEL SELECT', `<nav class="tabs">${WORLDS.map((_, i) => btn('world:' + i, String(i + 1), i === selectedWorld ? 'primary' : '', save.unlocked <= i * 4)).join('')}</nav>
-    <h3>${WORLDS[selectedWorld]!.name}</h3><div class="grid four">${[0, 1, 2, 3].map((k) => {
+    <h3>${tr(WORLDS[selectedWorld]!.name)}</h3><div class="grid four">${[0, 1, 2, 3].map((k) => {
     const n = selectedWorld * 4 + k, s = save.stars[n] ?? 0;
-    return `<button class="card level ${k === 3 ? 'boss' : ''} ${n === save.unlocked - 1 ? 'on' : ''}" data-act="intro:story:${n}" ${n < save.unlocked ? '' : 'disabled'}><h2>${n < save.unlocked ? levelName(n) : '🔒'}</h2><p>${k === 3 ? '☠ ' + WORLDS[selectedWorld]!.boss.name : OBJECTIVE_TEXT[objectiveOf(n)]}</p><span class="stars">${'★'.repeat(s)}${'☆'.repeat(3 - s)}</span>${save.secrets.includes(n) ? '<i>💎</i>' : ''}</button>`;
-  }).join('')}</div>`, 'map', `<span class="pill">★ ${totalStars()} / 96</span>`),
+    return `<button class="card level ${k === 3 ? 'boss' : ''} ${n === save.unlocked - 1 ? 'on' : ''}" data-act="intro:story:${n}" ${n < save.unlocked ? '' : 'disabled'}><h2>${n < save.unlocked ? levelName(n) : '🔒'}</h2><p>${k === 3 ? '☠ ' + tr(WORLDS[selectedWorld]!.boss.name) : tr(OBJECTIVE_TEXT[objectiveOf(n)])}</p><span class="stars">${'★'.repeat(s)}${'☆'.repeat(3 - s)}</span>${save.secrets.includes(n) ? '<i>💎</i>' : ''}</button>`;
+  }).join('')}</div>`, 'map', `<span class="pill"><bdi dir=ltr>★ ${totalStars()} / 96</bdi></span>`),
   modes: () => page('GAME MODES', `<div class="grid">
-    <article class="card on"><h3>LAN Arena</h3><p>Fight a friend on the same Wi-Fi.</p>${btn('go:lan', 'PLAY', 'gold')}</article>
-    <article class="card"><h3>Story</h3><p>32 levels, 8 bosses.</p>${btn('go:map', 'OPEN MAP', 'primary')}</article>
-    <article class="card"><h3>Endless</h3><p>Run as far as you can. Best: ${save.stats.endlessBest} m</p>${btn('run:endless:0', 'START', 'gold')}</article>
-    <article class="card"><h3>Survival</h3><p>Hold the arena. Best wave: ${save.stats.waveBest}</p>${btn('run:survival:0', 'START', 'gold')}</article>
-    <article class="card"><h3>Challenge</h3><p>${save.challengesWon.length}/${CHALLENGES.length} won</p>${btn('go:challenges', 'VIEW', 'primary')}</article></div>`),
-  challenges: () => page('CHALLENGE MODE', `<div class="grid">${CHALLENGES.map((c) => `<article class="card"><h3>${c.name}</h3><p>${c.desc}. First win: ◉ ${c.reward}</p>${btn(`run:challenge:${c.level}:${c.id}`, save.challengesWon.includes(c.id) ? '✓ REPLAY' : 'START', 'gold')}</article>`).join('')}</div>`, 'modes'),
+    <article class="card on"><h3>${tr('LAN Arena')}</h3><p>${tr('Fight a friend on the same Wi-Fi.')}</p>${btn('go:lan', tr('PLAY'), 'gold')}</article>
+    <article class="card"><h3>${tr('Story')}</h3><p>${tr('32 levels, 8 bosses.')}</p>${btn('go:map', tr('OPEN MAP'), 'primary')}</article>
+    <article class="card"><h3>${tr('Endless')}</h3><p>${tr('Run as far as you can. Best: {0} m', save.stats.endlessBest)}</p>${btn('run:endless:0', tr('START'), 'gold')}</article>
+    <article class="card"><h3>${tr('Survival')}</h3><p>${tr('Hold the arena. Best wave: {0}', save.stats.waveBest)}</p>${btn('run:survival:0', tr('START'), 'gold')}</article>
+    <article class="card"><h3>${tr('Challenge')}</h3><p>${tr('{0}/{1} won', save.challengesWon.length, CHALLENGES.length)}</p>${btn('go:challenges', tr('VIEW'), 'primary')}</article></div>`),
+  challenges: () => page('CHALLENGE MODE', `<div class="grid">${CHALLENGES.map((c) => `<article class="card"><h3>${tr(c.name)}</h3><p>${tr(c.desc)}. ${tr('First win: ◉ {0}', c.reward)}</p>${btn(`run:challenge:${c.level}:${c.id}`, save.challengesWon.includes(c.id) ? tr('✓ REPLAY') : tr('START'), 'gold')}</article>`).join('')}</div>`, 'modes'),
   heroes: () => page('CHARACTER SELECT', `<div class="grid">${SKINS.map((s) => {
     const owned = save.skins.includes(s.id);
-    return `<article class="card ${save.skin === s.id ? 'on' : ''}">${heroCanvas(s.id)}<h3>${s.name}</h3><p>${s.perk}</p>${save.skin === s.id ? btn('noop', '✓ SELECTED', 'ok', true) : owned ? btn('equip:skin:' + s.id, 'SELECT', 'primary') : btn('go:skins', '🔒 IN SHOP')}</article>`;
+    return `<article class="card ${save.skin === s.id ? 'on' : ''}">${heroCanvas(s.id)}<h3>${tr(s.name)}</h3><p>${tr(s.perk)}</p>${save.skin === s.id ? btn('noop', tr('✓ SELECTED'), 'ok', true) : owned ? btn('equip:skin:' + s.id, tr('SELECT'), 'primary') : btn('go:skins', tr('🔒 IN SHOP'))}</article>`;
   }).join('')}</div>`),
   custom: () => page('CHARACTER LOADOUT', `<div class="loadout"><div class="stage">${heroCanvas(save.skin)}</div><div>
-    <h3>Scarf dye</h3><div class="row">${Object.entries(SCARVES).map(([id, col]) => `<button class="swatch ${save.scarf === id ? 'on' : ''}" style="background:${col}" data-act="equip:scarf:${id}" aria-label="${id}"></button>`).join('')}</div>
-    <h3>Weapon</h3><div class="row">${WEAPONS.filter((w) => save.weapons.includes(w.id)).map((w) => btn('equip:weapon:' + w.id, w.name, save.weapon === w.id ? 'primary' : '')).join('')}</div>
-    <h3>Special ability</h3><div class="row">${ABILITIES.filter((a) => save.abilities.includes(a.id)).map((a) => btn('equip:ability:' + a.id, a.name, save.ability === a.id ? 'primary' : '')).join('')}</div>
-    ${btn('go:skins', '🛍 OPEN SHOP', 'gold')}</div></div>`),
-  skins: () => page('SHOP', `${shopTabs('skins')}<div class="grid">${SKINS.map((s) => buyCard('skin', s.id, s.name, s.perk, s.price, save.skins.includes(s.id), save.skin === s.id, heroCanvas(s.id))).join('')}</div>`),
-  weapons: () => page('ARMORY', `${shopTabs('weapons')}<div class="grid">${WEAPONS.map((w) => buyCard('weapon', w.id, w.name, `Damage ${w.dmg} · ${w.ranged ? 'Ranged' : 'Reach ' + w.range} · ${w.cool}s`, w.price, save.weapons.includes(w.id), save.weapon === w.id, `<div class="blade" style="background:${w.color}"></div>`)).join('')}</div>`),
+    <h3>${tr('Scarf dye')}</h3><div class="row">${Object.entries(SCARVES).map(([id, col]) => `<button class="swatch ${save.scarf === id ? 'on' : ''}" style="background:${col}" data-act="equip:scarf:${id}" aria-label="${id}"></button>`).join('')}</div>
+    <h3>${tr('Weapon')}</h3><div class="row">${WEAPONS.filter((w) => save.weapons.includes(w.id)).map((w) => btn('equip:weapon:' + w.id, tr(w.name), save.weapon === w.id ? 'primary' : '')).join('')}</div>
+    <h3>${tr('Special ability')}</h3><div class="row">${ABILITIES.filter((a) => save.abilities.includes(a.id)).map((a) => btn('equip:ability:' + a.id, tr(a.name), save.ability === a.id ? 'primary' : '')).join('')}</div>
+    ${btn('go:skins', tr('🛍 OPEN SHOP'), 'gold')}</div></div>`),
+  skins: () => page('SHOP', `${shopTabs('skins')}<div class="grid">${SKINS.map((s) => buyCard('skin', s.id, s.name, tr(s.perk), s.price, save.skins.includes(s.id), save.skin === s.id, heroCanvas(s.id))).join('')}</div>`),
+  weapons: () => page('ARMORY', `${shopTabs('weapons')}<div class="grid">${WEAPONS.map((w) => buyCard('weapon', w.id, w.name, `${tr('Damage {0}', w.dmg)} · ${w.ranged ? tr('Ranged') : tr('Reach {0}', w.range)} · ${tr('{0}s', w.cool)}`, w.price, save.weapons.includes(w.id), save.weapon === w.id, `<div class="blade" style="background:${w.color}"></div>`)).join('')}</div>`),
   upgrades: () => page('UPGRADES', `${shopTabs('upgrades')}<div class="grid">${UPGRADES.map((u) => {
     const r = save.upgrades[u.id], cost = upgradeCost(u.base, r);
-    return `<article class="card"><h3>${u.name}</h3><p>${u.desc}</p>${bar(r / MAX_RANK)}<small>LVL ${r}/${MAX_RANK}</small>${r >= MAX_RANK ? btn('noop', 'MAXED', 'ok', true) : btn('upgrade:' + u.id, `UPGRADE ◉ ${cost}`, 'gold', save.coins < cost)}</article>`;
-  }).join('')}${ABILITIES.map((a) => buyCard('ability', a.id, a.name, a.desc, a.price, save.abilities.includes(a.id), save.ability === a.id, '<small>SPECIAL</small>')).join('')}</div>`),
+    return `<article class="card"><h3>${tr(u.name)}</h3><p>${tr(u.desc)}</p>${bar(r / MAX_RANK)}<small>${tr('LVL {0}', `<bdi dir=ltr>${r}/${MAX_RANK}</bdi>`)}</small>${r >= MAX_RANK ? btn('noop', tr('MAXED'), 'ok', true) : btn('upgrade:' + u.id, tr('UPGRADE ◉ {0}', cost), 'gold', save.coins < cost)}</article>`;
+  }).join('')}${ABILITIES.map((a) => buyCard('ability', a.id, a.name, tr(a.desc), a.price, save.abilities.includes(a.id), save.ability === a.id, `<small>${tr('SPECIAL')}</small>`)).join('')}</div>`),
   achievements: () => page('ACHIEVEMENTS', `<div class="grid">${ACHIEVEMENTS.map((a) => {
     const v = save.stats[a.stat], done = v >= a.goal, got = save.claimed.includes(a.id);
-    return `<article class="card ${done && !got ? 'on' : ''}"><h3>${a.name}</h3><p>${a.desc}</p>${bar(v / a.goal)}<small>${Math.min(v, a.goal)} / ${a.goal}</small>${got ? btn('noop', '✓ CLAIMED', 'ok', true) : btn('claim:' + a.id, `CLAIM +${a.reward}`, 'gold', !done)}</article>`;
+    return `<article class="card ${done && !got ? 'on' : ''}"><h3>${tr(a.name)}</h3><p>${tr(a.desc)}</p>${bar(v / a.goal)}<small><bdi dir=ltr>${Math.min(v, a.goal)} / ${a.goal}</bdi></small>${got ? btn('noop', tr('✓ CLAIMED'), 'ok', true) : btn('claim:' + a.id, tr('CLAIM +{0}', a.reward), 'gold', !done)}</article>`;
   }).join('')}</div>`),
-  daily: () => page('DAILY CHALLENGES', `<p>New missions at midnight.</p><div class="grid">${dailies().map((d) => `<article class="card"><h3>${d.name}</h3>${bar(d.have / d.goal)}<small>${d.have} / ${d.goal}</small>${d.claimed ? btn('noop', '✓ CLAIMED', 'ok', true) : btn('daily:' + d.id, `CLAIM +${d.reward}`, 'gold', d.have < d.goal)}</article>`).join('')}</div>`),
+  daily: () => page('DAILY CHALLENGES', `<p>${tr('New missions at midnight.')}</p><div class="grid">${dailies().map((d) => `<article class="card"><h3>${tr(d.name)}</h3>${bar(d.have / d.goal)}<small><bdi dir=ltr>${d.have} / ${d.goal}</bdi></small>${d.claimed ? btn('noop', tr('✓ CLAIMED'), 'ok', true) : btn('daily:' + d.id, tr('CLAIM +{0}', d.reward), 'gold', d.have < d.goal)}</article>`).join('')}</div>`),
   settings: () => {
     const s = save.settings;
-    const slider = (k: string, n: string, v: number, min = 0, max = 1) => `<label>${n}<input type="range" min="${min}" max="${max}" step="0.05" value="${v}" data-set="${k}"></label>`;
-    const toggle = (k: 'shake' | 'vibrate', n: string) => `<label>${n}${btn('toggle:' + k, s[k] ? 'ON' : 'OFF', s[k] ? 'primary' : '')}</label>`;
+    const slider = (k: string, n: string, v: number, min = 0, max = 1) => `<label>${tr(n)}<input type="range" dir="ltr" min="${min}" max="${max}" step="0.05" value="${v}" data-set="${k}"></label>`;
+    const toggle = (k: 'shake' | 'vibrate', n: string) => `<label>${tr(n)}${btn('toggle:' + k, s[k] ? tr('ON') : tr('OFF'), s[k] ? 'primary' : '')}</label>`;
     return page('SETTINGS', `<div class="settings">${slider('master', 'Master volume', s.master)}${slider('music', 'Music', s.music)}${slider('sfx', 'Effects', s.sfx)}${slider('buttonScale', 'Touch button size', s.buttonScale, 0.8, 1.3)}${toggle('shake', 'Screen shake')}${toggle('vibrate', 'Vibration')}
-      <p>Keyboard: A/D or arrows move · Space jump · S slide/dodge · J attack · K special · E use · Esc pause</p>${btn('go:privacy', 'PRIVACY')}${btn('reset', 'RESET ALL PROGRESS', 'danger')}</div>`, settingsFrom);
+      <label>${tr('Language')}<span class="row">${btn('lang:fa', 'فارسی', isFa() ? 'primary' : '')}${btn('lang:en', 'English', isFa() ? '' : 'primary')}</span></label><p>${tr('Keyboard: A/D or arrows move · Space jump · S slide/dodge · J attack · K special · E use · Esc pause')}</p>${btn('go:privacy', tr('PRIVACY'))}${btn('reset', tr('RESET ALL PROGRESS'), 'danger')}</div>`, settingsFrom);
   },
-  privacy: () => page('PRIVACY', `<div class="settings" dir="rtl" lang="fa"><p>این بازی هیچ اطلاعات شخصی جمع‌آوری نمی‌کند، حساب کاربری ندارد و تبلیغ نمایش نمی‌دهد.</p><p>پیشرفت بازی فقط روی همین دستگاه ذخیره می‌شود و با «حذف همه پیشرفت» پاک می‌شود.</p><p>دسترسی شبکه و وای‌فای فقط برای اتصال دو گوشی در آرنای محلی استفاده می‌شود. در این حالت آدرس محلی دستگاه و دکمه‌های فشرده‌شده فقط برای گوشی مقابل فرستاده می‌شود.</p><p>دسترسی لرزش فقط برای بازخورد ضربه‌هاست.</p></div>`, 'settings'),
+  privacy: () => page('PRIVACY', `<div class="settings">${[1, 2, 3, 4].map((i) => `<p>${tr('privacy.' + i) === 'privacy.' + i ? PRIVACY_EN[i - 1] : tr('privacy.' + i)}</p>`).join('')}</div>`, 'settings'),
+  language: () => `<section class="splash lang"><h1>ONE LAST<br><em>CHANCE</em></h1><p dir="rtl">زبان بازی را انتخاب کن</p><p>Choose your language</p><div class="row">${btn('lang:fa', 'فارسی', 'gold big')}${btn('lang:en', 'English', 'primary big')}</div></section>`,
   bossintro: () => {
     const b = WORLDS[worldOf(world!.run.level)]!.boss;
-    return art(world!.run.level === 31 ? 'boss_introduction' : 'game_over_screen', `<div class="intro"><small class="warn">⚠ WARNING · STAGE ${levelName(world!.run.level)} BOSS</small><h1><em>${b.name}</em></h1><p>${b.title}</p><p>MAX HP ${b.hp} · 2 PHASES</p><canvas id="bossview" width="260" height="190"></canvas><div class="row">${btn('quit', 'RETREAT')}${btn('fight', 'FIGHT ⚔', 'gold big')}</div></div>`);
+    return art(world!.run.level === 31 ? 'boss_introduction' : 'game_over_screen', `<div class="intro"><small class="warn">${tr('⚠ WARNING · STAGE {0} BOSS', levelName(world!.run.level))}</small><h1><em>${tr(b.name)}</em></h1><p>${tr(b.title)}</p><p>${tr('MAX HP {0} · 2 PHASES', b.hp)}</p><canvas id="bossview" width="260" height="190"></canvas><div class="row">${btn('quit', tr('RETREAT'))}${btn('fight', tr('FIGHT ⚔'), 'gold big')}</div></div>`);
   },
-  pause: () => `<section class="overlay"><div class="modal"><small>${runTitle()}</small><h2>PAUSED</h2><p>${objectiveLine()}</p>${btn('resume', '▶ RESUME', 'gold big')}${btn('restart', '↻ RESTART')}<div class="row">${btn('mute:music', `MUSIC: ${save.settings.music ? 'ON' : 'OFF'}`)}${btn('mute:sfx', `SFX: ${save.settings.sfx ? 'ON' : 'OFF'}`)}</div>${btn('go:settings', '⚙ SETTINGS')}${btn('quit', '⌂ MAIN MENU')}</div></section>`,
+  pause: () => `<section class="overlay"><div class="modal"><small>${runTitle()}</small><h2>${tr('PAUSED')}</h2><p>${objectiveLine()}</p>${btn('resume', tr('▶ RESUME'), 'gold big')}${btn('restart', tr('↻ RESTART'))}<div class="row">${btn('mute:music', `${tr('MUSIC: {0}', save.settings.music ? tr('ON') : tr('OFF'))}`)}${btn('mute:sfx', `${tr('SFX: {0}', save.settings.sfx ? tr('ON') : tr('OFF'))}`)}</div>${btn('go:settings', tr('⚙ SETTINGS'))}${btn('quit', tr('⌂ MAIN MENU'))}</div></section>`,
   victory: () => {
     const r = world!.result!, n = world!.run.level, story = world!.run.mode === 'story';
-    return art('victory_screen', `<div class="result"><small>${runTitle()} CLEARED</small><h1><em class="gold-text">VICTORY!</em></h1>${story ? `<div class="bigstars">${'★'.repeat(r.stars)}<span>${'★'.repeat(3 - r.stars)}</span></div>` : ''}
-      <p>Clear time <b>${fmt(r.time)}</b></p><p>Coins collected <b>+${r.coins}</b></p><p>Bonus <b>+${r.bonus}</b></p>
-      ${story && n === LEVEL_COUNT - 1 ? '<p><b>ZERO PRIME has fallen. Campaign complete!</b></p>' : ''}
-      ${story && n < LEVEL_COUNT - 1 ? btn('intro:story:' + (n + 1), 'NEXT STAGE →', 'gold big') : ''}<div class="row">${btn('restart', '↻ REPLAY')}${btn('quit', '⌂ HOME')}</div></div>`, 'right');
+    return art('victory_screen', `<div class="result"><small>${tr('{0} CLEARED', runTitle())}</small><h1><em class="gold-text">${tr('VICTORY!')}</em></h1>${story ? `<div class="bigstars">${'★'.repeat(r.stars)}<span>${'★'.repeat(3 - r.stars)}</span></div>` : ''}
+      <p>${tr('Clear time')} <b>${fmt(r.time)}</b></p><p>${tr('Coins collected')} <b>+${r.coins}</b></p><p>${tr('Bonus')} <b>+${r.bonus}</b></p>
+      ${story && n === LEVEL_COUNT - 1 ? `<p><b>${tr('ZERO PRIME has fallen. Campaign complete!')}</b></p>` : ''}
+      ${story && n < LEVEL_COUNT - 1 ? btn('intro:story:' + (n + 1), tr('NEXT STAGE →'), 'gold big') : ''}<div class="row">${btn('restart', tr('↻ REPLAY'))}${btn('quit', tr('⌂ HOME'))}</div></div>`, 'right');
   },
   gameover: () => {
     const r = world!.result!, m = world!.run.mode;
-    return art('game_over_screen', `<div class="result"><small>${runTitle()}${m === 'story' || m === 'challenge' ? ` · ${r.progress}% REACHED` : ''}</small><h1><em>GAME OVER</em></h1><p>${r.reason}</p>
-      ${m === 'endless' ? `<p>Distance <b>${r.score} m</b> · Best <b>${save.stats.endlessBest} m</b></p>` : ''}${m === 'survival' ? `<p>Wave <b>${r.score}</b> · Best <b>${save.stats.waveBest}</b></p>` : ''}
-      <p>Coins salvaged <b>+${r.coins}</b></p>${btn('restart', '↻ RETRY', 'gold big')}<div class="row">${btn('go:upgrades', 'UPGRADE')}${btn('quit', '⌂ HOME')}</div></div>`, 'right');
+    return art('game_over_screen', `<div class="result"><small>${runTitle()}${m === 'story' || m === 'challenge' ? ` · ${tr('{0}% REACHED', r.progress)}` : ''}</small><h1><em>${tr('GAME OVER')}</em></h1><p>${reasonText(r.reason)}</p>
+      ${m === 'endless' ? `<p>${tr('Distance')} <b>${tr('{0} m', r.score)}</b> · ${tr('Best')} <b>${tr('{0} m', save.stats.endlessBest)}</b></p>` : ''}${m === 'survival' ? `<p>${tr('Wave')} <b>${r.score}</b> · ${tr('Best')} <b>${save.stats.waveBest}</b></p>` : ''}
+      <p>${tr('Coins salvaged')} <b>+${r.coins}</b></p>${btn('restart', tr('↻ RETRY'), 'gold big')}<div class="row">${btn('go:upgrades', tr('UPGRADE'))}${btn('quit', tr('⌂ HOME'))}</div></div>`, 'right');
   },
 };
 
+/** Result and lobby messages are stored in English; some carry a name. */
+function reasonText(s: string): string {
+  const boss = /^(.*) defeated$/.exec(s);
+  return boss ? tr('{0} defeated', tr(boss[1]!)) : tr(s);
+}
 const fmt = (t: number) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${(t % 60).toFixed(2).padStart(5, '0')}`;
-const runTitle = () => { const r = world!.run; return r.mode === 'story' ? `STAGE ${levelName(r.level)}` : r.mode === 'challenge' ? world!.challenge!.name.toUpperCase() : r.mode.toUpperCase(); };
+const runTitle = () => { const r = world!.run; return r.mode === 'story' ? tr('STAGE {0}', levelName(r.level)) : r.mode === 'challenge' ? tr(world!.challenge!.name).toUpperCase() : tr(r.mode.toUpperCase()); };
 function objectiveLine(): string {
   const w = world!;
-  if (w.run.mode === 'endless') return `${w.score} m`;
-  if (w.run.mode === 'survival') return `Wave ${w.wave} · ${w.enemies.length} left`;
-  if (w.challenge) return `${w.challenge.desc} · ${Math.max(0, w.challenge.time - w.time).toFixed(0)}s${w.challenge.rule === 'coins' ? ` · ${w.coins}/30` : ''}`;
+  if (w.run.mode === 'endless') return tr('{0} m', w.score);
+  if (w.run.mode === 'survival') return tr('Wave {0} · {1} left', w.wave, w.enemies.length);
+  if (w.challenge) return `${tr(w.challenge.desc)} · ${tr('{0}s', Math.max(0, w.challenge.time - w.time).toFixed(0))}${w.challenge.rule === 'coins' ? ` · <bdi dir=ltr>${w.coins}/30</bdi>` : ''}`;
   const o = w.L.objective;
-  return OBJECTIVE_TEXT[o] + (o === 'shards' ? ` (${w.shards}/3)` : o === 'hunt' ? ` (${w.enemies.filter((e) => e.marked).length} left)` : '');
+  return tr(OBJECTIVE_TEXT[o]) + (o === 'shards' ? ` <bdi dir=ltr>(${w.shards}/3)</bdi>` : o === 'hunt' ? ` (${tr('{0} left', w.enemies.filter((e) => e.marked).length)})` : '');
 }
 
 /* ---------- navigation ---------- */
@@ -143,6 +156,9 @@ function show(name: string): void {
   if (name === 'settings') settingsFrom = current === 'pause' ? 'pause' : current === 'settings' ? settingsFrom : 'menu';
   const keep = name === current ? screenEl.querySelector('.body')?.scrollTop ?? 0 : 0;
   current = name;
+  document.documentElement.lang = isFa() ? 'fa' : 'en';
+  document.documentElement.classList.toggle('fa', isFa());
+  screenEl.dir = isFa() ? 'rtl' : 'ltr';
   screenEl.innerHTML = name ? SCREENS[name]!() : '';
   screenEl.hidden = !name || name === 'duel';
   const dueling = duel.status === 'playing';
@@ -171,7 +187,7 @@ function back(): boolean {
   if (current === '') pause(); else if (current === 'pause') resume(); else if (current === 'settings' && settingsFrom === 'pause') show('pause');
   else if (current === 'duel') show('duelpause'); else if (current === 'duelpause') show('duel'); else if (current === 'duelend' || current === 'lan') { duel.leave(); duel.message = ''; show('menu'); }
   else if (current === 'privacy') show('settings');
-  else if (['victory', 'gameover', 'bossintro'].includes(current)) quit(); else if (current === 'menu' || current === 'splash') return false;
+  else if (['victory', 'gameover', 'bossintro'].includes(current)) quit(); else if (current === 'menu' || current === 'splash' || current === 'language') return false;
   else show(current === 'levels' ? 'map' : current === 'challenges' ? 'modes' : 'menu');
   return true;
 }
@@ -190,6 +206,10 @@ function act(a: string): void {
       }))).then(() => setTimeout(() => show('menu'), 300));
       return;
     }
+    case 'lang':
+      save.settings.lang = x; persist();
+      $('usebtn').textContent = tr('USE');
+      show(current === 'language' ? 'splash' : current); return;
     case 'lan':
       if (x === 'host') void duel.host();
       else if (x === 'search') void duel.search();
@@ -228,8 +248,8 @@ function act(a: string): void {
     case 'mute': save.settings[x as 'music' | 'sfx'] = save.settings[x as 'music' | 'sfx'] ? 0 : 0.7; break;
     case 'reset': { // two taps: native confirm() is blocked in some web views
       const el = screenEl.querySelector<HTMLElement>('[data-act="reset"]')!;
-      if (!el.dataset['armed']) { el.dataset['armed'] = '1'; el.textContent = 'TAP AGAIN TO ERASE EVERYTHING'; return; }
-      resetSave(); applyScale(); break;
+      if (!el.dataset['armed']) { el.dataset['armed'] = '1'; el.textContent = tr('TAP AGAIN TO ERASE EVERYTHING'); return; }
+      const lang = save.settings.lang; resetSave(); save.settings.lang = lang; applyScale(); break;
     }
     default: return;
   }
@@ -249,7 +269,7 @@ function updateHud(): void {
   $('usebtn').classList.toggle('ready', w.L.items.some((i) => i.kind === 'lever' && !i.got && Math.abs(i.x - p.x) < 60));
   const b = w.boss;
   $('bossbar').hidden = !b || b.dead;
-  if (b) { set('bossname', `☠ ${b.def.name} · PHASE ${b.phase === 2 ? 'II' : 'I'} · ${Math.ceil(b.hp)} / ${b.max}`); $('bossfill').style.width = `${(b.hp / b.max) * 100}%`; }
+  if (b) { set('bossname', `☠ ${tr(b.def.name)} · ${tr('PHASE {0}', b.phase)} · <bdi dir=ltr>${Math.ceil(b.hp)} / ${b.max}</bdi>`); $('bossfill').style.width = `${(b.hp / b.max) * 100}%`; }
 }
 function resize(): void {
   const dpr = Math.min(devicePixelRatio || 1, 1.5), w = innerWidth, h = innerHeight;
@@ -315,7 +335,7 @@ type CapApp = { addListener(n: string, f: () => void): void; exitApp(): void };
 const capApp = (window as unknown as { Capacitor?: { Plugins?: { App?: CapApp } } }).Capacitor?.Plugins?.App;
 capApp?.addListener('backButton', () => { if (!back()) capApp.exitApp(); });
 
-applyScale(); resize(); show('splash'); requestAnimationFrame(frame);
+applyScale(); resize(); $('usebtn').textContent = tr('USE'); show(save.settings.lang ? 'splash' : 'language'); requestAnimationFrame(frame);
 
 /** Test hook used by tests/e2e.mjs. */
 (window as unknown as { __olc: unknown }).__olc = { get world() { return world; }, get save() { return save; }, get screen() { return current; }, duel, audio, input, act };

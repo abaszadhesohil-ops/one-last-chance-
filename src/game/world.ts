@@ -1,6 +1,7 @@
 /** Simulation: hero, physics, combat, enemies, bosses and game modes. No DOM access. */
 import { WORLDS, BossDef, Move, worldOf } from '../data/worlds.js';
 import { SKINS, WEAPONS, CHALLENGES, Challenge, Weapon } from '../data/items.js';
+import { tr } from '../i18n.js';
 import { save, addStat, maxStat, persist } from '../services/save.js';
 import { audio, buzz } from '../services/audio.js';
 import { input } from '../services/input.js';
@@ -59,7 +60,7 @@ export class World {
     this.p.maxHp = 3 + Math.ceil(up.vitality / 2) + (this.skin.id === 'void' ? 1 : 0);
     if (this.challenge?.rule === 'nohit') this.p.maxHp = 1;
     this.p.hp = this.p.maxHp;
-    this.say(run.mode === 'survival' ? 'Survive the waves' : run.mode === 'endless' ? 'Run!' : this.challenge?.desc ?? WORLDS[this.worldIndex]!.hint);
+    this.say(tr(run.mode === 'survival' ? 'Survive the waves' : run.mode === 'endless' ? 'Run!' : this.challenge?.desc ?? WORLDS[this.worldIndex]!.hint));
   }
 
   say(text: string): void { this.message = text; this.messageT = 3.5; }
@@ -129,7 +130,7 @@ export class World {
     if (this.challenge && this.time > this.challenge.time) this.finish(false, 'Time is up');
     if (this.run.mode !== 'survival' && this.run.mode !== 'endless' && this.L.objective !== 'boss' && this.p.x + this.p.w > this.L.exitX) {
       if (this.objectiveMet()) this.finish(true, 'Cleared');
-      else if (this.messageT <= 0) this.say(this.L.objective === 'shards' ? `Shards ${this.shards}/3: go back and find them` : 'Red-marked enemies remain');
+      else if (this.messageT <= 0) this.say(this.L.objective === 'shards' ? tr('Shards {0}/3: go back and find them', this.shards) : tr('Red-marked enemies remain'));
     }
   }
   objectiveMet(): boolean {
@@ -256,7 +257,7 @@ export class World {
   }
   private doSpecial(): void {
     const p = this.p;
-    if (p.energy < 1) { this.say('Special still charging'); return; }
+    if (p.energy < 1) { this.say(tr('Special still charging')); return; }
     p.energy = 0; audio.play('special'); this.events.push({ type: 'special', x: p.x + 11, y: p.y + 27, p: 0 }); this.quake(10); this.attacked = this.attacked || save.ability !== 'shield';
     const dmg = 60 * this.damageMult();
     if (save.ability === 'shield') p.shield = 5;
@@ -270,7 +271,7 @@ export class World {
   }
   private interact(): void {
     for (const i of this.L.items) if (i.kind === 'lever' && !this.leverOn && Math.abs(i.x - this.p.x) < 60) {
-      this.leverOn = true; i.got = true; this.say('The gate opens'); audio.play('special'); return;
+      this.leverOn = true; i.got = true; this.say(tr('The gate opens')); audio.play('special'); return;
     }
   }
   private damageEnemy(e: Enemy, dmg: number): void {
@@ -288,7 +289,7 @@ export class World {
     this.events.push({ type: 'hit', x: b.x + b.w / 2, y: b.y + b.h / 2, p: 0, n: Math.round(dmg) });
     b.hp = Math.max(0, b.hp - dmg); b.hurt = 0.15; this.p.energy = Math.min(1, this.p.energy + 0.07); audio.play('hit'); this.quake(3);
     this.burst(b.x + b.w / 2, b.y + b.h / 2, b.def.glow, 8);
-    if (b.phase === 1 && b.hp < b.max / 2) { b.phase = 2; this.say(`${b.def.name} is enraged: Phase II`); audio.play('boss'); }
+    if (b.phase === 1 && b.hp < b.max / 2) { b.phase = 2; this.say(tr('{0} is enraged: Phase II', tr(b.def.name))); audio.play('boss'); }
     if (b.hp <= 0) {
       b.dead = true; this.shots = []; this.zones = []; this.enemies = []; addStat('bosses'); this.gain(100);
       this.burst(b.x + b.w / 2, b.y + b.h / 2, b.def.glow, 80, 380); this.events.push({ type: 'ko', x: b.x + b.w / 2, y: b.y + b.h / 2, p: 0 }); this.finish(true, `${b.def.name} defeated`);
@@ -313,13 +314,13 @@ export class World {
     for (const i of this.L.items) {
       if (i.got || i.kind === 'lever' || i.kind === 'crate') continue;
       const d = Math.hypot(i.x - cx, i.y - cy);
-      if (i.kind === 'checkpoint') { if (Math.abs(i.x - cx) < 30) { i.got = true; this.usedCheckpoint = true; this.checkpoint = { x: i.x - 11, y: FLOOR - STAND }; this.say('Checkpoint'); audio.play('win'); } continue; }
+      if (i.kind === 'checkpoint') { if (Math.abs(i.x - cx) < 30) { i.got = true; this.usedCheckpoint = true; this.checkpoint = { x: i.x - 11, y: FLOOR - STAND }; this.say(tr('Checkpoint')); audio.play('win'); } continue; }
       if (i.kind === 'coin' && d < magnet && d > 1) { i.x += (cx - i.x) * 0.2; i.y += (cy - i.y) * 0.2; }
       if (d > 30) continue;
       i.got = true; this.burst(i.x, i.y, i.kind === 'heart' ? '#de3730' : '#f8be00', 6, 100);
       if (i.kind === 'coin') this.gain(1);
-      else if (i.kind === 'shard') { this.shards++; this.say(`Data shard ${this.shards}/3`); audio.play('special'); }
-      else if (i.kind === 'gem') { this.secret = true; this.say('Secret found! +50'); this.gain(50); }
+      else if (i.kind === 'shard') { this.shards++; this.say(tr('Data shard {0}/3', this.shards)); audio.play('special'); }
+      else if (i.kind === 'gem') { this.secret = true; this.say(tr('Secret found! +50')); this.gain(50); }
       else { p.hp = Math.min(p.maxHp, p.hp + 1); audio.play('win'); }
     }
   }
@@ -421,7 +422,7 @@ export class World {
       const left = this.p.x > 500, x = left ? 40 + i * 45 : 940 - i * 45;
       this.spawn(kinds[Math.floor(this.r() * Math.min(4, 1 + Math.ceil(this.wave / 2)))]!, x, FLOOR - 140);
     }
-    this.say(`Wave ${this.wave}`);
+    this.say(tr('Wave {0}', this.wave));
   }
   private stepParticles(dt: number): void {
     for (const q of this.parts) { q.life -= dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 500 * dt; }

@@ -75,6 +75,6 @@ then add repository secrets `ANDROID_KEYSTORE_BASE64` (`base64 -w0 release.keyst
 - No APK has been built yet, and nothing has been tried on a physical Android device (so: touch feel, frame rate, audio, vibration, back button).
 - The Android workflow has not been run.
 - The Exo 2 / Recursive fonts are not bundled; system fonts are used unless they are installed. Add WOFF2 files and `@font-face` to fix.
-- English only (privacy screen is Persian).
+- Persian and English; the language is chosen on first launch and can be changed in Settings (`src/i18n.ts`).
 - The LAN arena has not been tried between two physical phones.
 - Levels are assembled from a shared set of segments, so they vary in order and mechanics but are not individually hand-designed.
