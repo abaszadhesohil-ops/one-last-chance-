@@ -14,7 +14,7 @@ export const VIEW_H = 450;
 const LIFT = 55;
 export const images: Record<string, HTMLImageElement> = {};
 type Ctx = CanvasRenderingContext2D;
-export type Pose = 'idle' | 'walk' | 'run' | 'jump' | 'fall' | 'attack' | 'hurt' | 'victory' | 'defeat' | 'slide' | 'swing' | 'wall';
+export type Pose = 'idle' | 'walk' | 'run' | 'jump' | 'fall' | 'attack' | 'hurt' | 'victory' | 'defeat' | 'slide' | 'swing' | 'wall' | 'block' | 'ult';
 
 const line = (c: Ctx, pts: number[]) => { c.beginPath(); c.moveTo(pts[0]!, pts[1]!); for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i]!, pts[i + 1]!); c.stroke(); };
 
@@ -33,6 +33,8 @@ export function drawHero(c: Ctx, x: number, y: number, face: number, pose: Pose,
   else if (pose === 'slide') { lean = -14; hipY = -9; legA = [18, 0]; legB = [13, -7]; armA = [-20, -4]; armB = [3, -12]; }
   else if (pose === 'swing') { armA = [0, -58]; armB = [3, -58]; legA = [-10, -7]; legB = [-4, -2]; }
   else if (pose === 'wall') { legA = [10, -4]; legB = [8, -15]; armA = [13, -42]; armB = [-10, -26]; }
+  else if (pose === 'block') { lean = -3; legA = [-11, -2]; legB = [11, -4]; armA = [7, -34]; armB = [11, -26]; }
+  else if (pose === 'ult') { legA = [-13, -3]; legB = [13, -3]; armA = [-7, -60 + Math.sin(t * 20) * 3]; armB = [7, -60 - Math.sin(t * 20) * 3]; lean = 0; }
   if (pose === 'defeat') { c.translate(0, -5); c.rotate(-Math.PI / 2 * Math.min(1, t * 3)); }
   const neckX = lean, neckY = hipY - 20 + breathe * 0.4, headY = neckY - 10;
   const swinging = pose === 'attack';

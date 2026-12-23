@@ -31,7 +31,7 @@ export const ABILITIES: { id: AbilityId; name: string; desc: string; price: numb
   { id: 'blades', name: 'Blade Storm', desc: 'Throw a fan of blades', price: 1400 },
   { id: 'shield', name: 'Aegis', desc: '5 seconds of invulnerability', price: 2000 },
 ];
-export type Stat = 'coins' | 'kills' | 'levels' | 'nohit' | 'bosses' | 'secrets' | 'airKills' | 'endlessBest' | 'waveBest' | 'challenges' | 'jumps' | 'stars';
+export type Stat = 'coins' | 'kills' | 'levels' | 'nohit' | 'bosses' | 'secrets' | 'airKills' | 'endlessBest' | 'waveBest' | 'challenges' | 'jumps' | 'stars' | 'arenaWins' | 'arenaLosses' | 'bestCombo' | 'ults';
 export interface Achievement { id: string; name: string; desc: string; stat: Stat; goal: number; reward: number; }
 export const ACHIEVEMENTS: Achievement[] = [
   ['first', 'First Step', 'Clear a level', 'levels', 1, 100], ['ten', 'Trailblazer', 'Clear 10 levels', 'levels', 10, 300],
