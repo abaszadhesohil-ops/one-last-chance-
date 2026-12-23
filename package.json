@@ -1,13 +1,13 @@
 {
   "name": "one-last-chance",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
     "dev": "npm run build && node scripts/serve.mjs",
-    "test": "npm run build && node --test tests/sim.test.mjs",
-    "test:browser": "npm run build && node tests/browser.mjs",
+    "test": "npm run build && node --test tests/sim.test.mjs tests/arena.test.mjs tests/i18n.test.mjs",
+    "test:browser": "npm run build && node tests/browser.mjs && node tests/duel.browser.mjs",
     "build:single": "node scripts/single-file.mjs",
     "android:add": "npm run build && cap add android && node scripts/android-setup.mjs",
     "android:sync": "npm run build && cap sync android"

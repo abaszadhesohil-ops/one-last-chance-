@@ -17,7 +17,7 @@ const defaults = () => ({
   claimed: [] as string[],
   challengesWon: [] as string[],
   daily: { date: '', base: {} as Record<string, number>, claimed: [] as string[] },
-  settings: { master: 0.8, music: 0.6, sfx: 0.9, shake: true, vibrate: true, buttonScale: 1 },
+  settings: { master: 0.8, music: 0.6, sfx: 0.9, shake: true, vibrate: true, buttonScale: 1, lang: '' },
 });
 export type SaveData = ReturnType<typeof defaults>;
 
