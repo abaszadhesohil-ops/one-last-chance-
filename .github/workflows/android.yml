@@ -25,6 +25,9 @@ jobs:
         with:
           name: one-last-chance-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Release build check
+        run: ./gradlew assembleRelease
+        working-directory: android
       # Optional signed release: add the four ANDROID_* repository secrets (see README).
       - name: Signed release APK
         if: github.event_name != 'pull_request'

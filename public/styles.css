@@ -56,7 +56,7 @@ button.card{cursor:pointer}button.card:disabled{opacity:.45}.stars{color:var(--g
 @media(max-height:420px){.pad button{width:calc(58px*var(--btn));height:calc(58px*var(--btn))}.pad .small{width:calc(46px*var(--btn));height:calc(46px*var(--btn))}.menu .btn.big{min-height:44px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 #hud.duel .hudtop>div:first-child,#hud.duel .mid,#hud.duel #coins,#hud.duel #bossbar,#hud.duel #msg,#hud.duel #usebtn{visibility:hidden}
-#hud.duel .hudtop{position:absolute;top:auto;bottom:8px;left:50%;transform:translateX(-50%);padding:0}#hud.duel .hudtop>div{min-width:0}
+#hud.duel .hudtop{position:absolute;top:52px;bottom:auto;left:50%;transform:translateX(-50%);padding:0}#hud.duel .hudtop>div{min-width:0}
 .duelend{position:absolute;left:0;right:0;bottom:22%;display:flex;justify-content:center;gap:12px}
 #ip{min-height:40px;border-radius:8px;border:1px solid var(--line);background:#080d1d;color:var(--text);padding:6px 12px;font:700 16px monospace;width:180px;user-select:text}
 html.fa *{letter-spacing:0!important;font-style:normal}
