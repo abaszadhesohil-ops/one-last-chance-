@@ -1,10 +1,15 @@
-/** All sound is synthesised at runtime with WebAudio: original, and no files to go missing. */
+/** All sound is synthesised at runtime with WebAudio: original, and no files to go missing.
+ *  Combat kit has its own voices: punch, kick, heavy, block, perfect, break, grab, ultimate, combo. */
 import { save } from './save.js';
-export type Sfx = 'jump' | 'land' | 'attack' | 'hit' | 'hurt' | 'coin' | 'click' | 'dash' | 'special' | 'win' | 'lose' | 'boss';
+export type Sfx = 'jump' | 'land' | 'attack' | 'kick' | 'heavy' | 'hit' | 'hurt' | 'coin' | 'click' | 'dash' | 'special'
+  | 'win' | 'lose' | 'boss' | 'block' | 'perfect' | 'break' | 'grab' | 'ult' | 'combo' | 'ready';
 const SOUNDS: Record<Sfx, [OscillatorType, number, number, number]> = { // wave, from Hz, to Hz, seconds
   jump: ['square', 260, 520, 0.12], land: ['sine', 140, 70, 0.08], attack: ['sawtooth', 520, 160, 0.1], hit: ['square', 200, 60, 0.12],
   hurt: ['sawtooth', 300, 80, 0.3], coin: ['square', 990, 1480, 0.09], click: ['triangle', 600, 900, 0.06], dash: ['sine', 700, 200, 0.18],
   special: ['sawtooth', 120, 900, 0.45], win: ['triangle', 440, 1320, 0.6], lose: ['triangle', 330, 90, 0.8], boss: ['sawtooth', 70, 45, 0.9],
+  kick: ['sawtooth', 330, 110, 0.14], heavy: ['square', 150, 42, 0.28], block: ['sine', 820, 240, 0.08],
+  perfect: ['triangle', 1180, 1760, 0.16], break: ['square', 180, 46, 0.24], grab: ['sawtooth', 220, 640, 0.12],
+  ult: ['sawtooth', 90, 980, 0.5], combo: ['square', 660, 990, 0.09], ready: ['triangle', 880, 1320, 0.2],
 };
 class Audio {
   ctx: AudioContext | null = null;

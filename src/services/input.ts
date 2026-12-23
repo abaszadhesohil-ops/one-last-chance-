@@ -1,8 +1,11 @@
-/** Unified keyboard + multi-touch input. `pressed` is true for one simulation step. */
-export type Action = 'left' | 'right' | 'jump' | 'attack' | 'special' | 'interact' | 'down';
+/** Unified keyboard + multi-touch input. `pressed` is true for one simulation step.
+ *  Combat kit: punch, kick, heavy, block, ult, grab join the platformer actions. */
+export type Action = 'left' | 'right' | 'jump' | 'attack' | 'special' | 'interact' | 'down'
+  | 'punch' | 'kick' | 'heavy' | 'block' | 'ult' | 'grab';
 const KEYS: Record<string, Action> = {
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'jump', KeyW: 'jump', Space: 'jump',
-  KeyJ: 'attack', KeyX: 'attack', KeyK: 'special', KeyC: 'special', KeyE: 'interact', ArrowDown: 'down', KeyS: 'down',
+  KeyJ: 'attack', KeyX: 'attack', KeyK: 'kick', KeyC: 'special', KeyL: 'heavy', KeyU: 'ult', KeyG: 'grab', KeyB: 'block',
+  KeyE: 'interact', ArrowDown: 'down', KeyS: 'down',
 };
 class Input {
   private keys = new Set<Action>();

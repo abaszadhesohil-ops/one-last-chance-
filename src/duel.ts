@@ -1,24 +1,38 @@
-/** LAN duel: lobby, match loop and the small protocol between the two phones. */
+/** LAN duel: lobby, match loop and the small protocol between the two phones. Protocol v2: full combat kit. */
 import { Arena, ArenaState, Controls, noControls } from './game/arena.js';
 import { renderArena, LOOKS } from './game/arena-render.js';
 import { fx } from './game/render.js';
 import { createLink, Link } from './services/net.js';
 import { input } from './services/input.js';
 import { audio, buzz } from './services/audio.js';
+import { save } from './services/save.js';
 
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 const TIMEOUT = 6000;
 export type DuelStatus = 'idle' | 'hosting' | 'searching' | 'joining' | 'playing';
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+const flag = (v: unknown) => v === true;
 /** Network data is untrusted: keep only the expected fields and types. */
 export function cleanControls(v: unknown): Controls {
   const c = (v ?? {}) as Record<string, unknown>;
-  return { left: c['left'] === true, right: c['right'] === true, jumpHeld: c['jumpHeld'] === true, jump: num(c['jump']), attack: num(c['attack']), dash: num(c['dash']), special: num(c['special']) };
+  return {
+    left: flag(c['left']), right: flag(c['right']), jumpHeld: flag(c['jumpHeld']), blockHeld: flag(c['blockHeld']),
+    jump: num(c['jump']), punch: num(c['punch']), kick: num(c['kick']), heavy: num(c['heavy']),
+    dash: num(c['dash']), special: num(c['special']), ult: num(c['ult']), grab: num(c['grab']),
+  };
 }
+const MOVES = ['none', 'punch', 'kick', 'heavy', 'air', 'grab', 'ult'];
+const validFighter = (f: unknown): boolean => {
+  const a = f as Record<string, unknown>;
+  return !!a && Number.isFinite(a['x']) && Number.isFinite(a['y']) && Number.isFinite(a['hp']) && Number.isFinite(a['wins'])
+    && Number.isFinite(a['ult']) && Number.isFinite(a['ultT']) && Number.isFinite(a['chain'])
+    && typeof a['blocking'] === 'boolean' && MOVES.includes(a['move'] as string);
+};
 const validState = (s: unknown): s is ArenaState => {
   const a = s as ArenaState;
-  return !!a && Array.isArray(a.f) && a.f.length === 2 && a.f.every((f) => !!f && Number.isFinite(f.x) && Number.isFinite(f.y) && Number.isFinite(f.hp) && Number.isFinite(f.wins))
-    && ['ready', 'fight', 'round', 'match'].includes(a.phase) && Array.isArray(a.events) && a.events.length <= 80;
+  return !!a && Array.isArray(a.f) && a.f.length === 2 && a.f.every(validFighter)
+    && ['ready', 'fight', 'round', 'match'].includes(a.phase) && Array.isArray(a.events) && a.events.length <= 80
+    && a.events.every((e) => typeof e.type === 'string' && Number.isFinite(e.x) && Number.isFinite(e.y));
 };
 
 export class Duel {
@@ -93,23 +107,35 @@ export class Duel {
   private readInput(): void {
     input.step();
     const c = this.mine;
-    c.left = input.held('left'); c.right = input.held('right'); c.jumpHeld = input.held('jump');
+    c.left = input.held('left'); c.right = input.held('right'); c.jumpHeld = input.held('jump'); c.blockHeld = input.held('block');
     if (input.pressed('jump')) c.jump++;
-    if (input.pressed('attack')) c.attack++;
+    if (input.pressed('attack') || input.pressed('punch')) c.punch++;
+    if (input.pressed('kick')) c.kick++;
+    if (input.pressed('heavy')) c.heavy++;
     if (input.pressed('down')) c.dash++;
     if (input.pressed('special')) c.special++;
+    if (input.pressed('ult')) c.ult++;
+    if (input.pressed('grab')) c.grab++;
   }
   private effects(events: ArenaState['events']): void {
     for (const e of events) {
-      const f = this.state.f[e.p === 1 ? 1 : 0];
+      const ev = save.settings.dmg ? e : { ...e, n: undefined };
+      const f = this.state.f[ev.p === 1 ? 1 : 0];
       // hit and ko events name the victim; the others name the actor
-      fx.event(e, LOOKS[e.p === 1 ? 1 : 0]!.color, f.face);
-      if (e.type === 'swing') audio.play('attack');
-      else if (e.type === 'hit' || e.type === 'big') { audio.play('hit'); if (e.p === this.me) buzz(e.type === 'big' ? 70 : 30); }
-      else if (e.type === 'jump') audio.play('jump');
-      else if (e.type === 'dash') audio.play('dash');
-      else if (e.type === 'special') audio.play('special');
-      else if (e.type === 'ko') audio.play(e.p === this.me ? 'lose' : 'win');
+      fx.event(ev, LOOKS[ev.p === 1 ? 1 : 0]!.color, f.face);
+      if (ev.type === 'swing') audio.play('attack');
+      else if (ev.type === 'hit' || ev.type === 'big') { audio.play('hit'); if (ev.p === this.me) buzz(ev.type === 'big' ? 70 : 30); }
+      else if (ev.type === 'jump') audio.play('jump');
+      else if (ev.type === 'land') audio.play('land');
+      else if (ev.type === 'dash') audio.play('dash');
+      else if (ev.type === 'special') audio.play('special');
+      else if (ev.type === 'block') audio.play('block');
+      else if (ev.type === 'perfect') { audio.play('perfect'); if (ev.p === this.me) buzz(40); }
+      else if (ev.type === 'break') { audio.play('break'); if (ev.p === this.me) buzz(60); }
+      else if (ev.type === 'throw' || ev.type === 'grab') audio.play('grab');
+      else if (ev.type === 'ult') audio.play('ult');
+      else if (ev.type === 'combo') audio.play('combo');
+      else if (ev.type === 'ko') audio.play(ev.p === this.me ? 'lose' : 'win');
     }
   }
   /** Returns true when the match-over buttons should be showing. */
