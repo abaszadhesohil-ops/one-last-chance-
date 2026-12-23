@@ -38,11 +38,11 @@ try {
   await tap('start'); await page.waitForSelector('[data-act="go:map"]');
   // gameplay with real multi-touch (run + jump at once)
   await tap('intro:story:0');
-  assert.ok(await page.isVisible('[data-action="jump"]'));
+  assert.ok(await page.isVisible('.pad.right [data-action="jump"]'));
   const cdp = await page.context().newCDPSession(page);
-  const centre = async (a) => { const b = await page.locator(`[data-action="${a}"]`).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+  const centre = async (sel) => { const b = await page.locator(sel).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
   const x0 = await page.evaluate(() => window.__olc.world.p.x);
-  const right = { ...(await centre('right')), id: 1 }, jump = { ...(await centre('jump')), id: 2 };
+  const right = { ...(await centre('.pad.left [data-action="right"]')), id: 1 }, jump = { ...(await centre('.pad.right [data-action="jump"]')), id: 2 };
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [right] });
   await page.waitForTimeout(500);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [right, jump] });
@@ -66,6 +66,18 @@ try {
   // every world renders, plus the other modes
   for (const lv of [4, 8, 12, 16, 20, 24]) { await page.evaluate((n) => { window.__olc.act(`intro:story:${n}`); window.__olc.world.p.x = 700; window.__olc.world.p.y = 100; }, lv); await page.waitForTimeout(700); await shot(`w_${lv / 4 + 1}`); }
   for (const m of ['endless', 'survival']) { await page.evaluate((n) => window.__olc.act(`run:${n}:0`), m); await page.waitForTimeout(900); await shot('m_' + m); }
+  await page.evaluate(() => window.__olc.act('quit'));
+  // ARENA 1V1: setup, difficulty + style, fight, nine-button pad, pause, quit
+  await tap('go:modes'); await tap('go:arena'); assert.equal(await screen(), 'arena'); await shot('s_arena_setup');
+  await tap('arena:diff:normal'); await tap('arena:style:tech'); await tap('arena:start');
+  await page.waitForTimeout(3300); // countdown
+  assert.ok(await page.isVisible('.pad.duelgrid'), 'nine-button duel pad shown');
+  assert.ok(await page.isVisible('#ultbtn'), 'ultimate button exists');
+  await page.click('.pad.duelgrid [data-action="punch"]'); await page.waitForTimeout(500);
+  assert.ok(await page.evaluate(() => window.__olc.arena.state.f[1].hp) <= 100, 'arena fight runs');
+  await shot('s_arena_fight');
+  await page.click('#pausebtn'); assert.equal(await screen(), 'arenapause'); await shot('s_arenapause');
+  await tap('arena:resume'); await page.click('#pausebtn'); await tap('arena:quit'); assert.equal(await screen(), 'menu');
   assert.ok(await page.evaluate(() => window.__olc.audio.ctx.state === 'running' && window.__olc.audio.played > 5), 'audio playing');
   // resize
   await page.setViewportSize({ width: 640, height: 360 }); await page.waitForTimeout(300); await shot('09_small');

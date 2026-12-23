@@ -53,7 +53,18 @@ button.card{cursor:pointer}button.card:disabled{opacity:.45}.stars{color:var(--g
 .pad.right{right:max(16px,env(safe-area-inset-right));display:grid;grid-template-columns:repeat(3,auto);gap:8px;align-items:end;justify-items:center}
 .pad .small{width:calc(54px*var(--btn));height:calc(54px*var(--btn));font-size:calc(16px*var(--btn))}
 .pad .atk{border-color:#ff6b61}.pad .jmp{background:#0066db99}.pad .ready{box-shadow:0 0 18px var(--violet);border-color:#d2bbff;background:#6001d1cc}
-@media(max-height:420px){.pad button{width:calc(58px*var(--btn));height:calc(58px*var(--btn))}.pad .small{width:calc(46px*var(--btn));height:calc(46px*var(--btn))}.menu .btn.big{min-height:44px}}
+.pad.duelgrid{display:none;right:max(14px,env(safe-area-inset-right));grid-template-columns:repeat(3,auto);grid-template-rows:repeat(3,auto);gap:calc(6px*var(--btn))}
+#hud.duel .pad.duelgrid{display:grid}#hud.duel .pad.right{display:none}
+.pad.duelgrid button{width:calc(60px*var(--btn));height:calc(60px*var(--btn));border-radius:50%;border:2px solid #aec6ff88;background:#161b2b66;color:#fff;font:800 calc(19px*var(--btn)) var(--display);touch-action:none}
+.pad.duelgrid button:active{transform:scale(.93)}
+.pad.duelgrid .kick{border-color:#fb923c}.pad.duelgrid .heavy{border-color:#c084fc;background:#2a103dbb}.pad.duelgrid .blk{border-color:#67e8f9;background:#0b2a3abb}
+.pad.duelgrid .grab{border-color:#2dd4bf}.pad.duelgrid .ult{border-color:#f8be00;background:#3a2a08bb;color:#fde047}
+.pad.duelgrid .jmp{background:#0066db99}.pad.duelgrid .atk{border-color:#ff6b61}
+.pad.duelgrid .ult.ready{box-shadow:0 0 22px #f8be00;background:#f8be0033;animation:pulse 1s infinite}
+.pad.duelgrid .small.ready{box-shadow:0 0 18px var(--violet);border-color:#d2bbff;background:#6001d1cc}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+.padhelp{font-size:12px;color:var(--dim);margin:8px 0}
+@media(max-height:420px){.pad button,.pad.duelgrid button{width:calc(56px*var(--btn));height:calc(56px*var(--btn))}.pad .small,.pad.duelgrid .small{width:calc(46px*var(--btn));height:calc(46px*var(--btn))}.menu .btn.big{min-height:44px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 #hud.duel .hudtop>div:first-child,#hud.duel .mid,#hud.duel #coins,#hud.duel #bossbar,#hud.duel #msg,#hud.duel #usebtn{visibility:hidden}
 #hud.duel .hudtop{position:absolute;top:52px;bottom:auto;left:50%;transform:translateX(-50%);padding:0}#hud.duel .hudtop>div{min-width:0}
