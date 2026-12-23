@@ -15,6 +15,8 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - run: npm install
       - run: npm test
+      - name: LAN socket test
+        run: javac -d "$RUNNER_TEMP/lan" native/android/LanCore.java tests/LanTest.java && timeout 60 java -cp "$RUNNER_TEMP/lan" LanTest
       - run: npm run android:add
       - run: npx cap sync android
       - run: ./gradlew assembleDebug

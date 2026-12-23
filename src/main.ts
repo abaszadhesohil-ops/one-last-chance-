@@ -5,12 +5,21 @@ import { save, persist, resetSave, totalStars } from './services/save.js';
 import { audio } from './services/audio.js';
 import { input } from './services/input.js';
 import { World, Run } from './game/world.js';
-import { render, images, drawHero, drawBoss, VIEW_H } from './game/render.js';
+import { render, images, drawHero, drawBoss, fx, VIEW_H } from './game/render.js';
+import { Duel } from './duel.js';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('game'), ctx = canvas.getContext('2d')!;
 const screenEl = $('screen'), hud = $('hud');
 let world: World | null = null, paused = false, current = 'splash', camX = 0, viewW = 800, last = 0, acc = 0, resultShown = false, selectedWorld = 0, settingsFrom = 'menu';
+
+const duel = new Duel(() => duelChanged());
+let duelOver = false;
+function duelChanged(): void {
+  duelOver = false;
+  if (duel.status === 'playing') show('duel');
+  else if (current === 'duel' || current === 'duelpause' || current === 'duelend' || current === 'lan') show('lan');
+}
 
 /* ---------- screen templates ---------- */
 const btn = (act: string, label: string, cls = '', disabled = false) => `<button class="btn ${cls}" data-act="${act}" ${disabled ? 'disabled' : ''}>${label}</button>`;
@@ -40,8 +49,20 @@ const SCREENS: Record<string, () => string> = {
   menu: () => art('main_menu', `<div class="top">${btn('go:daily', `📅 DAILY${claimable() ? ` <b class="badge">${claimable()}</b>` : ''}`)}${btn('go:achievements', '🏆 TROPHIES')}<div class="grow"></div>${coinPill()}${btn('go:settings', '⚙', 'icon')}</div>
     <div class="menu"><small>STAGE ${levelName(save.unlocked - 1)} · ${WORLDS[worldOf(save.unlocked - 1)]!.name.toUpperCase()}</small><h1>ONE LAST<br><em>CHANCE</em></h1>
     ${btn(`intro:story:${save.unlocked - 1}`, 'PLAY ▶', 'gold big')}
-    <div class="row">${btn('go:map', 'STORY MAP')}${btn('go:modes', 'MODES')}</div>
+    <div class="row">${btn('go:map', 'STORY MAP')}${btn('go:modes', 'MODES')}${btn('go:lan', '⚔ LAN ARENA', 'primary')}</div>
     <div class="row">${btn('go:heroes', 'HERO')}${btn('go:custom', 'CUSTOMIZE')}${btn('go:skins', 'SHOP')}</div></div>`, 'menu-art'),
+  lan: () => {
+    const s = duel.status, ip = duel.address;
+    const body = s === 'idle' ? `<div class="grid"><article class="card"><h3>Create room</h3><p>This phone hosts the match.</p>${btn('lan:host', 'HOST', 'gold big')}</article>
+        <article class="card"><h3>Join room</h3><p>Find a friend's room.</p>${btn('lan:search', 'SEARCH', 'primary big')}</article></div>`
+      : s === 'hosting' ? `<article class="card"><h3>Room is open</h3><p>On the other phone: LAN ARENA → SEARCH.</p>${ip ? `<p>If it does not appear, type this address there: <b class="mono">${ip.replace(/[^\w.\-]/g, '')}</b></p>` : ''}${btn('lan:cancel', 'CANCEL')}</article>`
+      : `<div class="settings">${duel.rooms.map((r) => btn('lan:join:' + r.replace(/[^\w.\-]/g, ''), `▶ JOIN ${r.replace(/[^\w.\-]/g, '')}`, 'gold big')).join('')}
+        <div class="row"><input id="ip" inputmode="decimal" placeholder="192.168.1.5" aria-label="Room address">${btn('lan:manual', 'JOIN', 'primary')}${btn('lan:cancel', 'CANCEL')}</div></div>`;
+    return page('LAN ARENA', `<p>Two players on the same Wi-Fi or hotspot. No internet needed. Best of three rounds.</p><p><b>${duel.message}</b></p>${body}`);
+  },
+  duel: () => '',
+  duelpause: () => `<section class="overlay"><div class="modal"><h2>LEAVE MATCH?</h2><p>The match keeps running.</p>${btn('lan:resume', 'KEEP FIGHTING', 'gold big')}${btn('lan:leave', 'LEAVE')}</div></section>`,
+  duelend: () => `<section class="duelend">${btn('lan:rematch', '↻ REMATCH', 'gold big')}${btn('lan:leave', 'LEAVE')}</section>`,
   map: () => art('story_mode_map', page('STORY MODE MAP', `<div class="grid">${WORLDS.map((w, i) => {
     const open = save.unlocked > i * 4, stars = [0, 1, 2, 3].reduce((a, k) => a + (save.stars[i * 4 + k] ?? 0), 0);
     return `<button class="card world" data-act="world:${i}" ${open ? '' : 'disabled'}><small>CHAPTER ${i + 1}</small><h3>${w.name}</h3><p>${open ? w.hint : '🔒 Clear the previous chapter'}</p><span>★ ${stars}/12</span></button>`;
@@ -52,6 +73,7 @@ const SCREENS: Record<string, () => string> = {
     return `<button class="card level ${k === 3 ? 'boss' : ''} ${n === save.unlocked - 1 ? 'on' : ''}" data-act="intro:story:${n}" ${n < save.unlocked ? '' : 'disabled'}><h2>${n < save.unlocked ? levelName(n) : '🔒'}</h2><p>${k === 3 ? '☠ ' + WORLDS[selectedWorld]!.boss.name : OBJECTIVE_TEXT[objectiveOf(n)]}</p><span class="stars">${'★'.repeat(s)}${'☆'.repeat(3 - s)}</span>${save.secrets.includes(n) ? '<i>💎</i>' : ''}</button>`;
   }).join('')}</div>`, 'map', `<span class="pill">★ ${totalStars()} / 96</span>`),
   modes: () => page('GAME MODES', `<div class="grid">
+    <article class="card on"><h3>LAN Arena</h3><p>Fight a friend on the same Wi-Fi.</p>${btn('go:lan', 'PLAY', 'gold')}</article>
     <article class="card"><h3>Story</h3><p>32 levels, 8 bosses.</p>${btn('go:map', 'OPEN MAP', 'primary')}</article>
     <article class="card"><h3>Endless</h3><p>Run as far as you can. Best: ${save.stats.endlessBest} m</p>${btn('run:endless:0', 'START', 'gold')}</article>
     <article class="card"><h3>Survival</h3><p>Hold the arena. Best wave: ${save.stats.waveBest}</p>${btn('run:survival:0', 'START', 'gold')}</article>
@@ -82,8 +104,9 @@ const SCREENS: Record<string, () => string> = {
     const slider = (k: string, n: string, v: number, min = 0, max = 1) => `<label>${n}<input type="range" min="${min}" max="${max}" step="0.05" value="${v}" data-set="${k}"></label>`;
     const toggle = (k: 'shake' | 'vibrate', n: string) => `<label>${n}${btn('toggle:' + k, s[k] ? 'ON' : 'OFF', s[k] ? 'primary' : '')}</label>`;
     return page('SETTINGS', `<div class="settings">${slider('master', 'Master volume', s.master)}${slider('music', 'Music', s.music)}${slider('sfx', 'Effects', s.sfx)}${slider('buttonScale', 'Touch button size', s.buttonScale, 0.8, 1.3)}${toggle('shake', 'Screen shake')}${toggle('vibrate', 'Vibration')}
-      <p>Keyboard: A/D or arrows move · Space jump · S slide/dodge · J attack · K special · E use · Esc pause</p>${btn('reset', 'RESET ALL PROGRESS', 'danger')}</div>`, settingsFrom);
+      <p>Keyboard: A/D or arrows move · Space jump · S slide/dodge · J attack · K special · E use · Esc pause</p>${btn('go:privacy', 'PRIVACY')}${btn('reset', 'RESET ALL PROGRESS', 'danger')}</div>`, settingsFrom);
   },
+  privacy: () => page('PRIVACY', `<div class="settings" dir="rtl" lang="fa"><p>این بازی هیچ اطلاعات شخصی جمع‌آوری نمی‌کند، حساب کاربری ندارد و تبلیغ نمایش نمی‌دهد.</p><p>پیشرفت بازی فقط روی همین دستگاه ذخیره می‌شود و با «حذف همه پیشرفت» پاک می‌شود.</p><p>دسترسی شبکه و وای‌فای فقط برای اتصال دو گوشی در آرنای محلی استفاده می‌شود. در این حالت آدرس محلی دستگاه و دکمه‌های فشرده‌شده فقط برای گوشی مقابل فرستاده می‌شود.</p><p>دسترسی لرزش فقط برای بازخورد ضربه‌هاست.</p></div>`, 'settings'),
   bossintro: () => {
     const b = WORLDS[worldOf(world!.run.level)]!.boss;
     return art(world!.run.level === 31 ? 'boss_introduction' : 'game_over_screen', `<div class="intro"><small class="warn">⚠ WARNING · STAGE ${levelName(world!.run.level)} BOSS</small><h1><em>${b.name}</em></h1><p>${b.title}</p><p>MAX HP ${b.hp} · 2 PHASES</p><canvas id="bossview" width="260" height="190"></canvas><div class="row">${btn('quit', 'RETREAT')}${btn('fight', 'FIGHT ⚔', 'gold big')}</div></div>`);
@@ -121,9 +144,11 @@ function show(name: string): void {
   const keep = name === current ? screenEl.querySelector('.body')?.scrollTop ?? 0 : 0;
   current = name;
   screenEl.innerHTML = name ? SCREENS[name]!() : '';
-  screenEl.hidden = !name;
-  hud.hidden = !(world && (name === '' || name === 'pause'));
-  canvas.hidden = !world;
+  screenEl.hidden = !name || name === 'duel';
+  const dueling = duel.status === 'playing';
+  hud.hidden = !(dueling ? name === 'duel' : world && (name === '' || name === 'pause'));
+  hud.classList.toggle('duel', dueling);
+  canvas.hidden = !world && !dueling;
   const body = screenEl.querySelector('.body'); if (body) body.scrollTop = keep;
   for (const cv of screenEl.querySelectorAll<HTMLCanvasElement>('.preview')) {
     const c = cv.getContext('2d')!, skin = SKINS.find((s) => s.id === cv.dataset['skin'])!;
@@ -131,7 +156,7 @@ function show(name: string): void {
   }
 }
 function startRun(run: Run): void {
-  world = new World(run); paused = false; resultShown = false; input.clear(); camX = 0;
+  fx.clear(); world = new World(run); paused = false; resultShown = false; input.clear(); camX = 0;
   audio.setTheme(world.worldIndex);
   if (world.bossIntroPending) {
     show('bossintro');
@@ -144,6 +169,8 @@ function pause(): void { if (world && !world.result && current === '') { paused 
 function resume(): void { paused = false; input.clear(); show(''); }
 function back(): boolean {
   if (current === '') pause(); else if (current === 'pause') resume(); else if (current === 'settings' && settingsFrom === 'pause') show('pause');
+  else if (current === 'duel') show('duelpause'); else if (current === 'duelpause') show('duel'); else if (current === 'duelend' || current === 'lan') { duel.leave(); duel.message = ''; show('menu'); }
+  else if (current === 'privacy') show('settings');
   else if (['victory', 'gameover', 'bossintro'].includes(current)) quit(); else if (current === 'menu' || current === 'splash') return false;
   else show(current === 'levels' ? 'map' : current === 'challenges' ? 'modes' : 'menu');
   return true;
@@ -163,7 +190,18 @@ function act(a: string): void {
       }))).then(() => setTimeout(() => show('menu'), 300));
       return;
     }
+    case 'lan':
+      if (x === 'host') void duel.host();
+      else if (x === 'search') void duel.search();
+      else if (x === 'join') void duel.join(y);
+      else if (x === 'manual') void duel.join($<HTMLInputElement>('ip').value.trim());
+      else if (x === 'cancel') { duel.leave(); duel.message = ''; show('lan'); }
+      else if (x === 'resume') { input.clear(); show('duel'); }
+      else if (x === 'rematch') { duel.rematch(); }
+      else if (x === 'leave') { duel.leave(); duel.message = ''; audio.setTheme(0); show('menu'); }
+      return;
     case 'go':
+      if (current === 'lan') { duel.leave(); duel.message = ''; }
       if (world && x !== 'settings') { if (current === 'settings' && x === 'pause') { show('pause'); return; } quit(x); return; }
       show(x); return;
     case 'world': selectedWorld = +x; show('levels'); return;
@@ -222,10 +260,21 @@ function resize(): void {
 function frame(ts: number): void {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (ts - last) / 1000 || 0); last = ts;
+  if (duel.status === 'playing') {
+    const over = duel.update(dt);
+    if (duel.status !== 'playing') return;
+    duel.draw(ctx);
+    if (over !== duelOver) { duelOver = over; input.clear(); show(over ? 'duelend' : 'duel'); }
+    return;
+  }
   if (!world || paused || current === 'bossintro' || (resultShown && current !== '')) return;
   acc += dt;
   const STEP = 1 / 60;
-  while (acc >= STEP) { input.step(); world.update(STEP); acc -= STEP; }
+  while (acc >= STEP) {
+    acc -= STEP; fx.update(STEP);
+    if (fx.freeze > 0) { fx.freeze -= STEP; continue; } // brief hit-stop
+    input.step(); world.update(STEP);
+  }
   draw();
   updateHud();
   if (world.result && world.endDelay <= 0 && !resultShown) { resultShown = true; show(world.result.won ? 'victory' : 'gameover'); }
@@ -254,13 +303,13 @@ document.addEventListener('input', (e) => {
   if (!k) return;
   (save.settings as unknown as Record<string, number>)[k] = +el.value; applyScale(); persist();
 });
-$('pausebtn').addEventListener('click', pause);
+$('pausebtn').addEventListener('click', () => { if (current === 'duel') show('duelpause'); else pause(); });
 input.attach($('touch'));
 addEventListener('keydown', (e) => { if (e.code === 'Escape' || e.code === 'KeyP') back(); });
 addEventListener('resize', () => { resize(); if (world) draw(); });
 addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('touchmove', (e) => { if (!(e.target as HTMLElement).closest('.body, input')) e.preventDefault(); }, { passive: false });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); audio.suspend(); } else audio.resume(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (duel.status !== 'idle') { duel.leave(); duel.message = 'Match closed: the game went to the background'; show('lan'); } pause(); audio.suspend(); } else audio.resume(); });
 // Android hardware back button when running inside Capacitor.
 type CapApp = { addListener(n: string, f: () => void): void; exitApp(): void };
 const capApp = (window as unknown as { Capacitor?: { Plugins?: { App?: CapApp } } }).Capacitor?.Plugins?.App;
@@ -269,4 +318,4 @@ capApp?.addListener('backButton', () => { if (!back()) capApp.exitApp(); });
 applyScale(); resize(); show('splash'); requestAnimationFrame(frame);
 
 /** Test hook used by tests/e2e.mjs. */
-(window as unknown as { __olc: unknown }).__olc = { get world() { return world; }, get save() { return save; }, get screen() { return current; }, audio, input, act };
+(window as unknown as { __olc: unknown }).__olc = { get world() { return world; }, get save() { return save; }, get screen() { return current; }, duel, audio, input, act };

@@ -4,6 +4,10 @@ import { SCARVES, Skin } from '../data/items.js';
 import { save } from '../services/save.js';
 import { World, Boss, Enemy } from './world.js';
 import { FLOOR, Solid } from './level.js';
+import { Effects, glow, weather, vignette, WEATHER } from './fx.js';
+import { block, WORLD_MATERIAL } from './textures.js';
+
+export const fx = new Effects();
 
 export const VIEW_H = 450;
 const LIFT = 55;
@@ -131,12 +135,11 @@ function drawSolid(c: Ctx, s: Solid, w: World): void {
     c.fillStyle = 'rgba(204,41,36,0.35)'; c.fillRect(s.x, s.y - 100, s.w, s.h + 100); c.fillStyle = '#ff5a50'; for (let y = -90; y < s.h; y += 26) c.fillRect(s.x, y, s.w, 5); return;
   }
   const shake = s.kind === 'crumble' && s.t ? Math.sin(w.time * 60) * 2 : 0;
-  c.fillStyle = s.kind === 'ice' ? '#7fb8dc' : s.kind === 'crumble' ? '#6b4a2b' : s.kind === 'spring' ? '#7c2d92' : th.ground;
-  c.fillRect(s.x + shake, s.y, s.w, s.h);
-  c.fillStyle = s.kind === 'spring' ? '#f0abfc' : s.kind === 'moving' ? '#4f8eff' : th.edge;
-  c.fillRect(s.x + shake, s.y, s.w, 4);
+  const base = s.kind === 'ice' ? '#4f8fb8' : s.kind === 'crumble' ? '#6b4a2b' : s.kind === 'spring' ? '#7c2d92' : th.ground;
+  const edge = s.kind === 'spring' ? '#f0abfc' : s.kind === 'moving' ? '#4f8eff' : th.edge;
+  block(c, s.x + shake, s.y, s.w, s.h, base, edge, s.kind === 'ice' ? 'ice' : s.kind === 'crumble' ? 'wood' : s.kind === 'moving' ? 'metal' : WORLD_MATERIAL[w.worldIndex]!);
+  if (s.kind === 'spring' || s.kind === 'moving') glow(c, s.x + s.w / 2, s.y, s.w * 0.7, s.kind === 'spring' ? '#f0abfc' : '#4f8eff', 0.35);
   if (s.kind === 'conveyor') { c.fillStyle = '#f8be00'; const o = ((w.time * 70 * s.dir!) % 30 + 30) % 30; for (let x = o; x < s.w - 10; x += 30) c.fillRect(s.x + x, s.y + 9, 12, 5); }
-  if (s.h > 20) { c.fillStyle = 'rgba(255,255,255,0.05)'; for (let x = 12; x < s.w - 20; x += 46) for (let y = 16; y < Math.min(s.h, 100) - 14; y += 34) c.fillRect(s.x + x, s.y + y, 22, 14); }
   c.globalAlpha = 1;
 }
 
@@ -157,10 +160,18 @@ export function render(c: Ctx, w: World, viewW: number, camX: number): void {
   for (let i = Math.floor((camX * 0.5) / 90) - 1; i < (camX * 0.5 + viewW) / 90 + 1; i++) {
     const h = 40 + (((i * 73) % 90) + 90) % 90, x = i * 90 - camX * 0.5;
     if (w.worldIndex === 2 || w.worldIndex === 6) { c.beginPath(); c.moveTo(x, VIEW_H); c.lineTo(x + 45, FLOOR - LIFT - h); c.lineTo(x + 90, VIEW_H); c.fill(); }
-    else c.fillRect(x, FLOOR - LIFT - h, 62, h + 150);
+    else {
+      c.fillRect(x, FLOOR - LIFT - h, 62, h + 150);
+      c.fillStyle = w.worldIndex === 5 ? 'rgba(232,121,249,0.35)' : 'rgba(255,214,120,0.22)';
+      for (let k = 0; k < 6; k++) if ((((i * 31 + k * 17) % 7) + 7) % 7 < 3) c.fillRect(x + 10 + (k % 3) * 16, FLOOR - LIFT - h + 12 + Math.floor(k / 3) * 18, 6, 8);
+      c.fillStyle = 'rgba(8,13,29,0.45)';
+    }
   }
   c.save();
-  const sh = w.shake ? (Math.random() - 0.5) * w.shake : 0;
+  for (const e of w.events) fx.event(e, w.weapon.color, w.p.face);
+  w.events.length = 0;
+  if (!save.settings.shake) fx.shake = 0;
+  const power = Math.max(w.shake, fx.shake), sh = power ? (Math.random() - 0.5) * power : 0;
   c.translate(-Math.round(camX) + sh, sh - LIFT); // keep the action above the thumb buttons
   const vis = (x: number, wd = 0) => x + wd > camX - 60 && x < camX + viewW + 60;
 
@@ -182,6 +193,7 @@ export function render(c: Ctx, w: World, viewW: number, camX: number): void {
   }
   for (const i of w.L.items) if (vis(i.x) && (!i.got || i.kind === 'checkpoint' || i.kind === 'lever')) {
     const bob = Math.sin(t * 4 + i.x) * 3;
+    if (i.kind === 'coin' || i.kind === 'heart') glow(c, i.x, i.y + bob, 18, i.kind === 'coin' ? '#f8be00' : '#ff6b61', 0.45);
     if (i.kind === 'coin') { c.fillStyle = '#f8be00'; c.beginPath(); c.ellipse(i.x, i.y + bob, 7 * Math.abs(Math.cos(t * 3 + i.x * 0.05)) + 1.5, 8, 0, 0, 7); c.fill(); }
     else if (i.kind === 'shard' || i.kind === 'gem') {
       if (i.kind === 'gem' && Math.abs(w.p.x - i.x) > 160) continue;
@@ -206,12 +218,16 @@ export function render(c: Ctx, w: World, viewW: number, camX: number): void {
     drawHero(c, p.x + p.w / 2, p.y + p.h, p.face, heroPose(w), w.result ? w.p.anim - w.time : p.anim, w.skin, SCARVES[save.scarf] ?? '#de3730', w.weapon.color);
   }
   if (p.shield > 0) { c.strokeStyle = '#67e8f9'; c.lineWidth = 3; c.beginPath(); c.arc(p.x + 11, p.y + 27, 36, 0, 7); c.stroke(); }
-  for (const s of w.shots) { c.fillStyle = s.color; c.shadowColor = s.color; c.shadowBlur = 10; c.beginPath(); c.arc(s.x, s.y, s.r, 0, 7); c.fill(); }
+  for (const s of w.shots) { glow(c, s.x, s.y, s.r * 4, s.color.startsWith('#') && s.color.length === 7 ? s.color : '#ffffff', 0.7); c.fillStyle = s.color; c.shadowColor = s.color; c.shadowBlur = 10; c.beginPath(); c.arc(s.x, s.y, s.r, 0, 7); c.fill(); }
   c.shadowBlur = 0;
   for (const q of w.parts) { c.globalAlpha = Math.min(1, q.life * 3); c.fillStyle = q.color; c.fillRect(q.x, q.y, q.size, q.size); }
   c.globalAlpha = 1;
+  fx.draw(c);
   c.restore();
 
+  weather(c, WEATHER[w.worldIndex]!, t, camX, viewW, VIEW_H);
+  vignette(c, viewW, VIEW_H);
+  if (fx.flash > 0) { c.fillStyle = `rgba(255,255,255,${fx.flash})`; c.fillRect(0, 0, viewW, VIEW_H); }
   if (w.L.mechanic === 'water') { c.fillStyle = 'rgba(186,230,253,0.35)'; for (let i = 0; i < 18; i++) { const x = ((i * 97 - camX * 0.6) % viewW + viewW) % viewW, y = VIEW_H - ((t * (20 + i * 3) + i * 61) % VIEW_H); c.beginPath(); c.arc(x, y, 2 + (i % 3), 0, 7); c.fill(); } }
   if (w.worldIndex === 2) { const g = c.createRadialGradient(p.x - camX, p.y - LIFT, 90, p.x - camX, p.y - LIFT, 420); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.75)'); c.fillStyle = g; c.fillRect(0, 0, viewW, VIEW_H); }
 }

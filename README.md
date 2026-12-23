@@ -28,9 +28,15 @@ Needs Node 20+.
 - 5 skins, 5 weapons, 3 special abilities, 5 upgrades, 14 achievements, 3 daily missions.
 - Versioned local save with fallback for damaged data.
 
+## LAN arena
+Two phones on the same Wi-Fi or hotspot: one taps HOST, the other SEARCH (or types the host's address).
+The host runs the fight (`src/game/arena.ts`); the guest sends button presses. TCP 47777, discovery on UDP 47778.
+The Android side is in `native/android/`. In a browser, two tabs can play each other (testing only).
+Publishing checklist (Persian): `docs/BAZAAR.md`.
+
 ## Layout
     src/data/       worlds, bosses, items
-    src/game/       level.ts (generation), world.ts (rules, physics, combat, AI), render.ts
+    src/game/       level.ts, world.ts, render.ts, arena.ts (duel), fx.ts, textures.ts
     src/services/   save, audio (synthesised), input
     src/main.ts     screens, HUD, loop
     public/         HTML, CSS, artwork from the Stitch exports
@@ -69,6 +75,6 @@ then add repository secrets `ANDROID_KEYSTORE_BASE64` (`base64 -w0 release.keyst
 - No APK has been built yet, and nothing has been tried on a physical Android device (so: touch feel, frame rate, audio, vibration, back button).
 - The Android workflow has not been run.
 - The Exo 2 / Recursive fonts are not bundled; system fonts are used unless they are installed. Add WOFF2 files and `@font-face` to fix.
-- English only. No multiplayer (the simulation runs in fixed steps and is separate from the UI, which helps a later addition).
-- Default Capacitor app icon and splash.
+- English only (privacy screen is Persian).
+- The LAN arena has not been tried between two physical phones.
 - Levels are assembled from a shared set of segments, so they vary in order and mechanics but are not individually hand-designed.

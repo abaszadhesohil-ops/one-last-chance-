@@ -13,6 +13,8 @@ export interface Enemy { x: number; y: number; w: number; h: number; vx: number;
 export interface Boss { def: BossDef; x: number; y: number; w: number; h: number; vx: number; vy: number; hp: number; max: number; dir: number; state: 'idle' | 'windup' | 'act'; t: number; move: Move; next: number; hurt: number; phase: number; dead: boolean; }
 export interface Shot { x: number; y: number; vx: number; vy: number; r: number; friendly: boolean; dmg: number; life: number; homing?: boolean; grav?: number; color: string; }
 export interface Zone { x: number; y: number; w: number; h: number; warn: number; live: number; color: string; }
+export type { FxEvent } from './arena.js';
+import type { FxEvent } from './arena.js';
 export interface Particle { x: number; y: number; vx: number; vy: number; life: number; color: string; size: number; }
 
 const W = 22, STAND = 54, SLIDE = 30;
@@ -27,7 +29,7 @@ export class Player {
 }
 
 export class World {
-  L: Level; p = new Player(); enemies: Enemy[] = []; boss: Boss | null = null; shots: Shot[] = []; zones: Zone[] = []; parts: Particle[] = [];
+  L: Level; p = new Player(); enemies: Enemy[] = []; boss: Boss | null = null; shots: Shot[] = []; zones: Zone[] = []; parts: Particle[] = []; events: FxEvent[] = [];
   time = 0; coins = 0; shards = 0; kills = 0; shake = 0; wave = 0; score = 0; hitsTaken = 0; attacked = false; secret = false; leverOn = false;
   result: Result | null = null; message = ''; messageT = 0; bossIntroPending = false; endDelay = 0;
   checkpoint = { x: 40, y: FLOOR - STAND };
@@ -99,7 +101,7 @@ export class World {
     if (p.invuln > 0 || p.shield > 0 || p.dodge > 0 || this.result) return;
     p.hp -= amount; this.hitsTaken++; p.invuln = 1.2; p.hurt = 0.35; p.rope = null;
     p.vx = p.x < fromX ? -220 : 220; p.vy = -280;
-    audio.play('hurt'); buzz(80); this.quake(8); this.burst(p.x + 11, p.y + 20, '#de3730', 12);
+    audio.play('hurt'); buzz(80); this.quake(8); this.burst(p.x + 11, p.y + 20, '#ffffff', 12); this.events.push({ type: 'big', x: p.x + 11, y: p.y + 20, p: 0 });
     if (p.hp <= 0) this.finish(false, 'Out of hearts');
   }
   private respawn(): void {
@@ -112,6 +114,7 @@ export class World {
   }
 
   update(dt: number): void {
+    if (this.events.length > 60) this.events.splice(0, this.events.length - 60); // if nothing is drawing
     if (this.result) { this.endDelay -= dt; this.p.anim += dt; this.stepParticles(dt); return; }
     this.time += dt; this.messageT -= dt; this.shake = Math.max(0, this.shake - dt * 30);
     for (const s of this.L.solids) {
@@ -239,7 +242,7 @@ export class World {
   private doAttack(): void {
     const p = this.p, w = this.weapon;
     if (p.attackCd > 0) return;
-    p.attackCd = w.cool; p.attack = 0.2; this.attacked = true; audio.play('attack');
+    p.attackCd = w.cool; p.attack = 0.2; this.attacked = true; audio.play('attack'); this.events.push({ type: 'swing', x: p.x + 11 + p.face * 22, y: p.y + 24, p: 0 });
     const dmg = w.dmg * this.damageMult();
     if (w.ranged) this.shots.push({ x: p.x + 11 + p.face * 16, y: p.y + 22, vx: p.face * 620, vy: 0, r: 5, friendly: true, dmg, life: 0.9, color: w.color });
     const rx = p.face > 0 ? p.x + p.w : p.x - w.range, ry = p.y - 14, rh = p.h + 22;
@@ -254,7 +257,7 @@ export class World {
   private doSpecial(): void {
     const p = this.p;
     if (p.energy < 1) { this.say('Special still charging'); return; }
-    p.energy = 0; audio.play('special'); this.quake(10); this.attacked = this.attacked || save.ability !== 'shield';
+    p.energy = 0; audio.play('special'); this.events.push({ type: 'special', x: p.x + 11, y: p.y + 27, p: 0 }); this.quake(10); this.attacked = this.attacked || save.ability !== 'shield';
     const dmg = 60 * this.damageMult();
     if (save.ability === 'shield') p.shield = 5;
     else if (save.ability === 'blades') for (let i = -2; i <= 2; i++) this.shots.push({ x: p.x + 11, y: p.y + 20, vx: p.face * 520, vy: i * 110, r: 7, friendly: true, dmg: dmg * 0.6, life: 1, color: '#f87171' });
@@ -273,20 +276,22 @@ export class World {
   private damageEnemy(e: Enemy, dmg: number): void {
     if (e.hp <= 0) return;
     e.hp -= dmg; e.hurt = 0.2; e.vx = this.p.face * 160; e.vy = -140; audio.play('hit');
+    this.events.push({ type: 'hit', x: e.x + e.w / 2, y: e.y + e.h / 2, p: 0, n: Math.round(dmg) });
     this.burst(e.x + e.w / 2, e.y + e.h / 2, '#f8be00', 6);
     if (e.hp <= 0) {
       this.kills++; addStat('kills'); if (!this.p.onGround) addStat('airKills');
-      this.p.energy = Math.min(1, this.p.energy + 0.2); this.gain(5); this.burst(e.x + 12, e.y + 20, '#de3730', 14);
+      this.p.energy = Math.min(1, this.p.energy + 0.2); this.gain(5); this.burst(e.x + 12, e.y + 20, '#aec6ff', 14); this.events.push({ type: 'big', x: e.x + 12, y: e.y + 20, p: 0 });
     }
   }
   private damageBoss(dmg: number): void {
     const b = this.boss!;
+    this.events.push({ type: 'hit', x: b.x + b.w / 2, y: b.y + b.h / 2, p: 0, n: Math.round(dmg) });
     b.hp = Math.max(0, b.hp - dmg); b.hurt = 0.15; this.p.energy = Math.min(1, this.p.energy + 0.07); audio.play('hit'); this.quake(3);
     this.burst(b.x + b.w / 2, b.y + b.h / 2, b.def.glow, 8);
     if (b.phase === 1 && b.hp < b.max / 2) { b.phase = 2; this.say(`${b.def.name} is enraged: Phase II`); audio.play('boss'); }
     if (b.hp <= 0) {
       b.dead = true; this.shots = []; this.zones = []; this.enemies = []; addStat('bosses'); this.gain(100);
-      this.burst(b.x + b.w / 2, b.y + b.h / 2, b.def.glow, 80, 380); this.finish(true, `${b.def.name} defeated`);
+      this.burst(b.x + b.w / 2, b.y + b.h / 2, b.def.glow, 80, 380); this.events.push({ type: 'ko', x: b.x + b.w / 2, y: b.y + b.h / 2, p: 0 }); this.finish(true, `${b.def.name} defeated`);
     }
   }
   private gain(n: number): void { this.coins += n; audio.play('coin'); }
