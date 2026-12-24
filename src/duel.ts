@@ -96,7 +96,7 @@ export class Duel {
     });
     return link;
   }
-  async host(name: string): Promise<void> {
+  async host(name = ''): Promise<void> {
     const link = this.open(); this.me = 0; this.status = 'hosting'; this.message = 'Waiting for the other player…'; this.changed();
     try { this.address = await link.host({ name: name || 'ONE LAST CHANCE' }); } catch { if (this.link === link) this.fail('Could not open a room.'); return; }
     this.changed();
@@ -132,8 +132,9 @@ export class Duel {
     const mineIdx = this.me === 0 ? 0 : 1;
     const mineKit = kits[mineIdx]!, otherKit = kits[1 - mineIdx]!;
     const jobs: Promise<unknown>[] = [];
-    jobs.push(loadChar(mineKit).then((imgs) => { this.view.attach(mineIdx as 0 | 1, imgs); this.loadProgress = 0.5; }));
-    if (otherKit !== mineKit) jobs.push(loadChar(otherKit).then((imgs) => { this.view.attach((1 - mineIdx) as 0 | 1, imgs); this.loadProgress = 1; }));
+    // Sheets may be absent (procedural fallback) — a failed load must not block the handshake.
+    jobs.push(loadChar(mineKit).then((imgs) => { this.view.attach(mineIdx as 0 | 1, imgs); this.loadProgress = 0.5; }).catch(() => { this.loadProgress = 0.5; }));
+    if (otherKit !== mineKit) jobs.push(loadChar(otherKit).then((imgs) => { this.view.attach((1 - mineIdx) as 0 | 1, imgs); this.loadProgress = 1; }).catch(() => { this.loadProgress = 1; }));
     void Promise.all(jobs).then(() => {
       this.loadProgress = 1; this.loaded = true;
       if (this.me === 1) this.link?.send({ k: 'loadok' });

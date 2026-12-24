@@ -7,7 +7,7 @@ import { audio, buzz } from '../services/audio.js';
 import { input } from '../services/input.js';
 import { Level, Solid, Item, EnemyKind, FLOOR, buildLevel, emptyLevel, addSegment, SEGMENTS, rng } from './level.js';
 
-export type Mode = 'story' | 'endless' | 'survival' | 'challenge';
+export type Mode = 'story' | 'endless' | 'survival' | 'challenge' | 'bossrush';
 export interface Run { mode: Mode; level: number; challenge?: string; }
 export interface Result { won: boolean; stars: number; time: number; coins: number; bonus: number; score: number; noHit: boolean; secret: boolean; progress: number; reason: string; }
 export interface Enemy { x: number; y: number; w: number; h: number; vx: number; vy: number; hp: number; kind: EnemyKind; dir: number; t: number; hurt: number; marked: boolean; onGround: boolean; }
@@ -32,6 +32,8 @@ export class Player {
 export class World {
   L: Level; p = new Player(); enemies: Enemy[] = []; boss: Boss | null = null; shots: Shot[] = []; zones: Zone[] = []; parts: Particle[] = []; events: FxEvent[] = [];
   time = 0; coins = 0; shards = 0; kills = 0; shake = 0; wave = 0; score = 0; hitsTaken = 0; attacked = false; secret = false; leverOn = false;
+  puzzleProgress = 0; puzzleDone = false; puzzleTaken: number[] = [];
+  bossIndex = 0; // BOSS RUSH: which of the 8 campaign bosses is up next
   result: Result | null = null; message = ''; messageT = 0; bossIntroPending = false; endDelay = 0;
   checkpoint = { x: 40, y: FLOOR - STAND };
   weapon: Weapon; skin = SKINS.find((s) => s.id === save.skin) ?? SKINS[0]!;
@@ -51,6 +53,14 @@ export class World {
       this.L.solids.push({ x: -40, y: FLOOR, w: 1080, h: 200, kind: 'ground' }, { x: -40, y: 0, w: 40, h: FLOOR, kind: 'block' }, { x: 1000, y: 0, w: 40, h: FLOOR, kind: 'block' },
         { x: 180, y: FLOOR - 100, w: 160, h: 18, kind: 'block' }, { x: 660, y: FLOOR - 100, w: 160, h: 18, kind: 'block' });
       this.L.length = 1000; this.L.exitX = Infinity; this.p.x = 500;
+    } else if (run.mode === 'bossrush') {
+      this.L = emptyLevel('boss', 'mixed');
+      this.L.solids.push({ x: -40, y: FLOOR, w: 1080, h: 200, kind: 'ground' }, { x: -40, y: 0, w: 40, h: FLOOR, kind: 'block' }, { x: 1000, y: 0, w: 40, h: FLOOR, kind: 'block' },
+        { x: 200, y: FLOOR - 110, w: 130, h: 18, kind: 'block' }, { x: 700, y: FLOOR - 110, w: 130, h: 18, kind: 'block' });
+      this.L.arena = { x: 40, w: 920 };
+      this.L.length = 1000; this.L.exitX = Infinity; this.p.x = 140;
+      this.bossIntroPending = true;
+      this.say(tr('BOSS RUSH'));
     } else {
       this.L = buildLevel(run.level);
       this.L.spawns.forEach((s) => this.spawn(s.kind, s.x, s.y, s.marked));
@@ -83,13 +93,15 @@ export class World {
       hp: Math.round((kind === 'jumper' ? 30 : kind === 'flyer' ? 20 : 40) * scale) });
   }
   startBoss(): void {
-    const def = WORLDS[this.worldIndex]!.boss, w = 70 * def.size, h = 100 * def.size, a = this.L.arena!;
+    const bossWorld = this.run.mode === 'bossrush' ? this.bossIndex : this.worldIndex;
+    const def = WORLDS[bossWorld]!.boss, w = 70 * def.size, h = 100 * def.size, a = this.L.arena!;
     this.boss = { def, x: a.x + a.w - w - 100, y: FLOOR - h, w, h, vx: 0, vy: 0, hp: def.hp, max: def.hp, dir: -1, state: 'idle', t: 1.5, move: def.moves[0]!, next: 0, hurt: 0, phase: 1, dead: false };
     this.L.solids.push({ x: a.x - 30, y: 0, w: 30, h: FLOOR, kind: 'gate' }, { x: a.x + a.w, y: 0, w: 30, h: FLOOR, kind: 'gate' });
     this.checkpoint = { x: a.x + 30, y: FLOOR - STAND }; this.p.x = a.x + 30; this.p.y = FLOOR - STAND; this.p.vx = 0;
     this.bossIntroPending = false; audio.play('boss');
   }
   burst(x: number, y: number, color: string, n = 8, speed = 180): void {
+    if (!save.settings.fxq) n = Math.ceil(n * 0.5); // scalable visual quality
     for (let i = 0; i < n && this.parts.length < 160; i++) {
       const a = Math.random() * Math.PI * 2, v = speed * (0.3 + Math.random());
       this.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: 0.3 + Math.random() * 0.4, color, size: 2 + Math.random() * 3 });
@@ -139,6 +151,7 @@ export class World {
     switch (this.L.objective) {
       case 'shards': return this.shards >= 3;
       case 'lever': return this.leverOn;
+      case 'symbols': return this.puzzleDone;
       case 'hunt': return !this.enemies.some((e) => e.marked);
       case 'boss': return !!this.boss?.dead;
       default: return true;
@@ -216,7 +229,14 @@ export class World {
       p.vx = Math.max(-420, Math.min(420, s.vel * o.len * Math.cos(s.angle) + p.face * 180)); p.rope = null; p.ropeCd = 0.6; this.jump(-540); p.jumps = 1;
     }
   }
-  private solidActive(s: Solid): boolean { return !s.gone && !(s.kind === 'gate' && this.L.objective === 'lever' && this.leverOn); }
+  private solidActive(s: Solid): boolean {
+    if (s.gone) return false;
+    if (s.kind === 'gate') {
+      if (this.L.objective === 'lever' && this.leverOn) return false;
+      if (this.L.objective === 'symbols' && this.puzzleDone) return false;
+    }
+    return true;
+  }
   private blocked(x: number, y: number, w: number, h: number): boolean {
     return this.L.solids.some((s) => this.solidActive(s) && s.kind !== 'hidden' && s.kind !== 'crumble' && hit(x, y, w, h, s.x, s.y, s.w, s.h));
   }
@@ -273,6 +293,28 @@ export class World {
     for (const i of this.L.items) if (i.kind === 'lever' && !this.leverOn && Math.abs(i.x - this.p.x) < 60) {
       this.leverOn = true; i.got = true; this.say(tr('The gate opens')); audio.play('special'); return;
     }
+    // Seal puzzle: press the pads in the mural's order. Wrong pad resets the sequence.
+    const pz = this.L.puzzle;
+    if (pz && !this.puzzleDone) {
+      let nearest = -1, best = 46;
+      pz.pads.forEach((pad, k) => { const d = Math.abs(pad.x - (this.p.x + 11)); if (d < best) { best = d; nearest = k; } });
+      if (nearest >= 0) {
+        if (this.puzzleTaken.includes(nearest)) return; // a lit seal stays locked: re-pressing is a no-op
+        if (nearest === pz.seq[this.puzzleProgress]) {
+          this.puzzleProgress++;
+          this.puzzleTaken.push(nearest);
+          audio.play('special'); this.burst(pz.pads[nearest]!.x, FLOOR - 20, '#8d4fff', 16, 220);
+          if (this.puzzleProgress >= pz.seq.length) {
+            this.puzzleDone = true; this.quake(10); this.gain(40); this.say(tr('The exit gate rumbles open'));
+            this.burst(this.p.x + 11, this.p.y + 20, '#f8be00', 30, 320); audio.play('win');
+          } else this.say(tr('The seal glows…'));
+        } else {
+          this.puzzleProgress = 0; this.puzzleTaken = []; this.quake(6); audio.play('break');
+          this.say(tr('Wrong seal! The order reset.'));
+        }
+        return;
+      }
+    }
   }
   private damageEnemy(e: Enemy, dmg: number): void {
     if (e.hp <= 0) return;
@@ -290,10 +332,31 @@ export class World {
     b.hp = Math.max(0, b.hp - dmg); b.hurt = 0.15; this.p.energy = Math.min(1, this.p.energy + 0.07); audio.play('hit'); this.quake(3);
     this.burst(b.x + b.w / 2, b.y + b.h / 2, b.def.glow, 8);
     if (b.phase === 1 && b.hp < b.max / 2) { b.phase = 2; this.say(tr('{0} is enraged: Phase II', tr(b.def.name))); audio.play('boss'); }
+    else if (b.phase === 2 && (b.def.phases ?? 2) >= 3 && b.hp < b.max * 0.22) {
+      b.phase = 3; this.say(tr('{0} has reached a final form!', tr(b.def.name))); audio.play('boss'); this.quake(16);
+      this.events.push({ type: 'big', x: b.x + b.w / 2, y: b.y + b.h / 2, p: 0 });
+      this.burst(b.x + b.w / 2, b.y + b.h / 2, '#ffffff', 60, 420); this.burst(b.x + b.w / 2, b.y + b.h / 2, b.def.glow, 60, 420);
+      this.shots = []; // clears the arena for the final phase
+    }
     if (b.hp <= 0) {
       b.dead = true; this.shots = []; this.zones = []; this.enemies = []; addStat('bosses'); this.gain(100);
-      this.burst(b.x + b.w / 2, b.y + b.h / 2, b.def.glow, 80, 380); this.events.push({ type: 'ko', x: b.x + b.w / 2, y: b.y + b.h / 2, p: 0 }); this.finish(true, `${b.def.name} defeated`);
+      this.burst(b.x + b.w / 2, b.y + b.h / 2, b.def.glow, 80, 380); this.events.push({ type: 'ko', x: b.x + b.w / 2, y: b.y + b.h / 2, p: 0 });
+      if (this.run.mode === 'bossrush') { this.bossRushNext(); return; }
+      this.finish(true, `${b.def.name} defeated`);
     }
+  }
+
+  /** BOSS RUSH: heal a heart, bank coins, and call in the next campaign boss. */
+  private bossRushNext(): void {
+    this.score = this.bossIndex + 1;
+    maxStat('bossrush', this.score);
+    this.gain(60 + this.bossIndex * 20);
+    this.p.hp = Math.min(this.p.maxHp, this.p.hp + 1);
+    if (this.bossIndex >= WORLDS.length - 1) { addStat('bossrush'); this.finish(true, 'Every boss defeated'); return; }
+    this.bossIndex++;
+    this.L.solids = this.L.solids.filter((s) => s.kind !== 'gate');
+    this.startBoss();
+    this.say(tr('BOSS {0} / 8', this.bossIndex + 1));
   }
   private gain(n: number): void { this.coins += n; audio.play('coin'); }
 
@@ -355,7 +418,7 @@ export class World {
   private updateBoss(dt: number): void {
     const b = this.boss, p = this.p, a = this.L.arena;
     if (!b || b.dead || !a) return;
-    const rage = b.phase === 2 ? 1.35 : 1;
+    const rage = b.phase === 3 ? 1.7 : b.phase === 2 ? 1.35 : 1;
     b.t -= dt * rage; b.hurt -= dt;
     const toward = p.x > b.x + b.w / 2 ? 1 : -1;
     if (b.state === 'idle') {
@@ -390,13 +453,17 @@ export class World {
       case 'charge': b.dir = p.x > cx ? 1 : -1; b.t = 1; break;
       case 'leap': b.vy = -700; b.vx = Math.max(-400, Math.min(400, (p.x - cx) * 1.2)); b.t = 1.1; break;
       case 'slam': b.vy = -750; b.vx = 0; b.t = 1.4; break;
-      case 'fan': { const base = Math.atan2(p.y - cy, p.x - cx), n = b.phase === 2 ? 3 : 2; for (let i = -n; i <= n; i++) shot(Math.cos(base + i * 0.22) * 260, Math.sin(base + i * 0.22) * 260); break; }
+      case 'fan': { const base = Math.atan2(p.y - cy, p.x - cx), n = b.phase === 3 ? 4 : b.phase === 2 ? 3 : 2; for (let i = -n; i <= n; i++) shot(Math.cos(base + i * 0.22) * 260, Math.sin(base + i * 0.22) * 260); break; }
       case 'orb': for (let i = 0; i < b.phase + 1; i++) shot((i - 1) * 120, -200, { homing: true, r: 11, life: 4 }); break;
       case 'rain': for (let i = 0; i < 5 + b.phase; i++) this.zones.push({ x: i === 0 ? p.x - 10 : a.x + this.r() * (a.w - 40), y: 0, w: 40, h: FLOOR, warn: 0.8 + i * 0.12, live: 0.25, color: c }); break;
-      case 'laser': this.zones.push({ x: a.x, y: FLOOR - 34, w: a.w, h: 14, warn: 0.9, live: 0.45, color: c }); if (b.phase === 2) this.zones.push({ x: a.x, y: FLOOR - 120, w: a.w, h: 14, warn: 1.6, live: 0.4, color: c }); b.t = 1.8; break;
+      case 'laser': this.zones.push({ x: a.x, y: FLOOR - 34, w: a.w, h: 14, warn: 0.9, live: 0.45, color: c }); if (b.phase >= 2) this.zones.push({ x: a.x, y: FLOOR - 120, w: a.w, h: 14, warn: 1.6, live: 0.4, color: c }); b.t = 1.8; break;
       case 'spikes': for (let i = -1; i <= 1; i++) this.zones.push({ x: p.x - 20 + i * 110, y: FLOOR - 70, w: 44, h: 70, warn: 0.7 + Math.abs(i) * 0.25, live: 0.5, color: c }); break;
       case 'summon': if (this.enemies.length < 3) for (const d of [-1, 1]) this.spawn(this.worldIndex > 3 ? 'flyer' : 'walker', Math.max(a.x + 10, Math.min(a.x + a.w - 40, cx + d * 160)), FLOOR - 90); break;
       case 'teleport': this.burst(cx, cy, c, 30); b.x = Math.max(a.x, Math.min(a.x + a.w - b.w, p.x + (p.x > a.x + a.w / 2 ? -220 : 220))); this.burst(b.x + b.w / 2, cy, c, 30); b.t = 0.5; break;
+    }
+    // Phase III finale: charged attacks rain telegraphed strikes behind them.
+    if (b.phase === 3 && (b.move === 'charge' || b.move === 'leap' || b.move === 'slam')) {
+      for (let i = 0; i < 3; i++) this.zones.push({ x: a.x + this.r() * (a.w - 40), y: 0, w: 40, h: FLOOR, warn: 0.9 + i * 0.15, live: 0.25, color: c });
     }
   }
   private updateShots(dt: number): void {
