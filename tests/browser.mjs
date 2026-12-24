@@ -5,8 +5,15 @@ import { mkdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 const require = createRequire(import.meta.url);
 let pw; try { pw = require('playwright'); } catch { pw = require(execSync('npm root -g').toString().trim() + '/playwright'); }
-const server = spawn('node', ['scripts/serve.mjs'], { env: { ...process.env, PORT: '5199' } });
-await new Promise((r) => server.stdout.once('data', r));
+const port = process.env.BROWSER_TEST_PORT ?? '5199';
+const server = spawn('node', ['scripts/serve.mjs'], { env: { ...process.env, PORT: port } });
+try {
+  await new Promise((resolve, reject) => {
+    server.stdout.once('data', resolve);
+    server.once('error', reject);
+    server.once('exit', (code) => reject(new Error(`test server exited before startup (${code})`)));
+  });
+} catch (e) { server.kill(); throw e; }
 mkdirSync('shots', { recursive: true });
 const browser = await pw.chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
 try {
@@ -18,7 +25,7 @@ try {
   const shot = (n) => page.screenshot({ path: `shots/${n}.png` });
   const tap = (act) => page.click(`#screen [data-act="${act}"]`);
   const screen = () => page.evaluate(() => window.__olc.screen);
-  await page.goto('http://localhost:5199');
+  await page.goto(`http://localhost:${port}`);
   await shot('00_language'); await tap('lang:en');
   await shot('01_splash');
   await tap('start'); await page.waitForSelector('[data-act="go:map"]'); await page.waitForTimeout(300); await shot('02_menu');

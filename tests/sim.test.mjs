@@ -43,7 +43,9 @@ function solve(level) {
     for (const [keys, taps] of MOVES) {
       load(w, s); nodes++;
       const hp = w.p.hp;
-      for (let f = 0; f < 9; f++) step(w, keys, f === 0 ? [...taps, 'interact'] : []);
+      const pad = w.L.puzzle && !w.puzzleDone ? w.L.puzzle.pads[w.L.puzzle.seq[w.puzzleProgress] ?? 0] : null;
+      const use = !pad || Math.abs(pad.x - (w.p.x + 11)) < 46;
+      for (let f = 0; f < 9; f++) step(w, keys, f === 0 ? [...taps, ...(use ? ['interact'] : [])] : []);
       if (w.p.hp < hp) continue; // fell
       if (w.puzzleProgress < s.puzzleProgress && !w.puzzleDone) continue; // wrong-seal resets are dead branches
       if (w.result?.won || (w.L.objective === 'boss' && w.p.x > goal)) return { ok: true, best: goal, goal };

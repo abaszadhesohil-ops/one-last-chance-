@@ -99,9 +99,9 @@ export function drawHero(c: Ctx, x: number, y: number, face: number, pose: Pose,
 }
 
 /** Smooth pose transition: blends the previous pose into the new one (no snapping). */
-export function drawHeroBlend(c: Ctx, x: number, y: number, face: number, poseFrom: Pose, poseTo: Pose, mix: number, t: number, skin: SkinLook, scarf: string, weaponColor: string, scale = 1): void {
+export function drawHeroBlend(c: Ctx, x: number, y: number, face: number, poseFrom: Pose, poseTo: Pose, mix: number, t: number, skin: SkinLook, scarf: string, weaponColor: string, scale = 1, attackPhase = -1): void {
   c.save(); c.translate(x, y); c.scale(face * scale, scale); c.lineCap = 'round'; c.lineJoin = 'round';
-  const T = mix < 1 ? mixTargets(limbTargets(poseFrom, t), limbTargets(poseTo, t), Math.max(0, Math.min(1, mix))) : limbTargets(poseTo, t);
+  const T = mix < 1 ? mixTargets(limbTargets(poseFrom, t), limbTargets(poseTo, t, attackPhase), Math.max(0, Math.min(1, mix))) : limbTargets(poseTo, t, attackPhase);
   renderHeroBody(c, poseTo, t, T, skin, scarf, weaponColor);
   c.restore();
 }

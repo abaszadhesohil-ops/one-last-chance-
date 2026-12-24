@@ -5,8 +5,15 @@ import { mkdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 const require = createRequire(import.meta.url);
 let pw; try { pw = require('playwright'); } catch { pw = require(execSync('npm root -g').toString().trim() + '/playwright'); }
-const server = spawn('node', ['scripts/serve.mjs'], { env: { ...process.env, PORT: '5198' } });
-await new Promise((r) => server.stdout.once('data', r));
+const port = process.env.BROWSER_DUEL_TEST_PORT ?? '5198';
+const server = spawn('node', ['scripts/serve.mjs'], { env: { ...process.env, PORT: port } });
+try {
+  await new Promise((resolve, reject) => {
+    server.stdout.once('data', resolve);
+    server.once('error', reject);
+    server.once('exit', (code) => reject(new Error(`test server exited before startup (${code})`)));
+  });
+} catch (e) { server.kill(); throw e; }
 mkdirSync('shots', { recursive: true });
 const browser = await pw.chromium.launch();
 try {
@@ -14,7 +21,7 @@ try {
   const errors = [];
   const open = async () => {
     const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message));
-    await p.goto('http://localhost:5198'); if (await p.isVisible('[data-act="lang:en"]')) await p.click('[data-act="lang:en"]'); await p.click('[data-act="start"] >> nth=0'); await p.click('[data-act="go:lan"]'); return p;
+    await p.goto(`http://localhost:${port}`); if (await p.isVisible('[data-act="lang:en"]')) await p.click('[data-act="lang:en"]'); await p.click('[data-act="start"] >> nth=0'); await p.click('[data-act="go:lan"]'); return p;
   };
   const a = await open(), b = await open();
   await a.click('[data-act="lan:host"]'); await b.click('[data-act="lan:search"]');
