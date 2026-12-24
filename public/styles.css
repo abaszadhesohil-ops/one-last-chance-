@@ -111,3 +111,31 @@ button.card{
 @media(prefers-reduced-motion:reduce){
   .btn,button.card{transition:none!important}
 }
+
+
+/* Accessibility and small-screen polish */
+:root{--focus-ring:#fff;--safe-bottom:env(safe-area-inset-bottom,0px)}
+:focus-visible{outline:3px solid var(--focus-ring);outline-offset:3px;box-shadow:0 0 0 5px #4f8eff88}
+button:focus:not(:focus-visible){outline:none}
+.btn{min-width:44px;min-height:44px}
+.pad button{min-width:48px;min-height:48px}
+.page{padding-bottom:max(12px,var(--safe-bottom))}
+.modal,.result{overscroll-behavior:contain}
+.body{overscroll-behavior:contain;scrollbar-gutter:stable}
+@media(max-width:560px){
+.grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,145px),1fr))}
+.grid.four{grid-template-columns:repeat(2,minmax(0,1fr))}
+.loadout{gap:12px;flex-wrap:wrap;justify-content:center}
+.loadout .preview{width:min(42vw,180px);height:auto}
+.result{left:4%;right:4%;min-width:0;width:auto}
+.top{left:10px;right:10px}
+}
+@media(prefers-contrast:more){
+:root{--line:#aab4cc;--dim:#e1e7f5}
+.card,.modal,.result,.btn{border-width:2px}
+.pill{border-color:#e1e7f5}
+}
+@media(forced-colors:active){
+.btn,.card,.pill,.modal{border:1px solid ButtonText}
+:focus-visible{outline:3px solid Highlight}
+}
