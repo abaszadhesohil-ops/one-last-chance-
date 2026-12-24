@@ -141,7 +141,10 @@ export function heroPose(w: World): Pose {
 }
 
 function drawEnemy(c: Ctx, e: Enemy, t: number): void {
-  const col = e.hurt > 0 ? '#ffffff' : { walker: '#ef4444', jumper: '#f97316', shooter: '#d946ef', flyer: '#38bdf8', zombie: '#65a30d' }[e.kind];
+  const col = e.hurt > 0 ? '#ffffff' : {
+    walker: '#ef4444', jumper: '#f97316', shooter: '#d946ef', flyer: '#38bdf8', zombie: '#65a30d',
+    brute: '#b7793b', assassin: '#e11d82', sniper: '#fb7185',
+  }[e.kind];
   c.save(); c.translate(e.x + e.w / 2, e.y + e.h); c.lineCap = 'round';
   if (e.kind === 'flyer') {
     c.fillStyle = '#0b1020'; c.strokeStyle = col; c.lineWidth = 2.5;
@@ -161,6 +164,35 @@ function drawEnemy(c: Ctx, e: Enemy, t: number): void {
     c.fillStyle = '#fef08a'; c.fillRect(-5, -40, 3, 2); c.fillRect(4, -40, 3, 2);
     c.strokeStyle = '#d9f99d'; c.lineWidth = 1.5; line(c, [-4, -32, 0, -30, 4, -33]);
     c.strokeStyle = '#365314'; c.lineWidth = 3; line(c, [-5, -20, 2, -18, -1, -13]);
+  } else if (e.kind === 'brute') {
+    const step = Math.sin(e.t * 5) * (e.vx ? 5 : 0);
+    c.lineCap = 'square'; c.strokeStyle = '#422719'; c.lineWidth = 11;
+    line(c, [-9, 0, -12 + step, -22, -9, -38]); line(c, [9, 0, 12 - step, -22, 9, -38]);
+    c.fillStyle = '#402719'; c.strokeStyle = col; c.lineWidth = 3;
+    c.fillRect(-14, -44, 28, 30); c.strokeRect(-14, -44, 28, 30);
+    c.fillStyle = '#78350f'; c.fillRect(-18, -42, 8, 12); c.fillRect(10, -42, 8, 12);
+    c.beginPath(); c.arc(0, -53, 12, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = '#fef3c7'; c.fillRect(e.dir > 0 ? 2 : -6, -55, 5, 3);
+    c.fillStyle = col; c.fillRect(-4, -17, 8, 3);
+  } else if (e.kind === 'assassin') {
+    const lean = Math.sin(e.t * 16) * (Math.abs(e.vx) > 100 ? 7 : 2);
+    if (e.t > 1.2 && e.t < 1.5) { c.shadowColor = col; c.shadowBlur = 14; }
+    c.strokeStyle = '#34102a'; c.lineWidth = 8;
+    line(c, [-5, 0, -8 + lean, -16, -3, -30]); line(c, [5, 0, 9 - lean, -15, 4, -30]);
+    c.fillStyle = '#260d26'; c.strokeStyle = col; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(-9, -41); c.lineTo(0, -53); c.lineTo(10, -41); c.lineTo(7, -21); c.lineTo(-7, -21); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#fbcfe8'; c.fillRect(e.dir > 0 ? 1 : -5, -43, 5, 2);
+    c.strokeStyle = col; c.lineWidth = 2; line(c, [e.dir * 8, -30, e.dir * 22, -35]); line(c, [-e.dir * 7, -29, -e.dir * 18, -35]);
+  } else if (e.kind === 'sniper') {
+    const bob = Math.sin(e.t * 6) * (e.vx ? 3 : 0);
+    c.strokeStyle = '#551328'; c.lineWidth = 7;
+    line(c, [-6, 0, -8 + bob, -18, -5, -30]); line(c, [6, 0, 8 - bob, -18, 5, -30]);
+    c.fillStyle = '#321425'; c.strokeStyle = col; c.lineWidth = 2;
+    c.fillRect(-9, -42, 18, 23); c.strokeRect(-9, -42, 18, 23);
+    c.beginPath(); c.arc(0, -49, 9, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = e.t > 2 ? '#fff' : col; c.fillRect(e.dir > 0 ? 1 : -5, -51, 5, 3);
+    c.strokeStyle = e.t > 2 ? '#ff334f' : col; c.lineWidth = 3; line(c, [e.dir * 8, -29, e.dir * 29, -31]);
+    c.lineWidth = 2; line(c, [e.dir * 17, -35, e.dir * 17, -27]);
   } else {
     const s = Math.sin(e.t * 10) * (e.vx ? 8 : 0);
     for (const [width, color] of [[7, col], [4, '#12070a']] as const) {

@@ -90,8 +90,10 @@ export class World {
   private spawn(kind: EnemyKind, x: number, y: number, marked = false): void {
     const scale = 1 + this.worldIndex * 0.18;
     const zombie = kind === 'zombie';
-    this.enemies.push({ x, y, w: kind === 'flyer' ? 30 : zombie ? 28 : 24, h: kind === 'flyer' ? 24 : zombie ? 46 : 40, vx: 0, vy: 0, kind, dir: -1, t: (x % 7) / 3, hurt: 0, marked, onGround: false,
-      hp: Math.round((zombie ? 58 : kind === 'jumper' ? 30 : kind === 'flyer' ? 20 : 40) * scale) });
+    const large = kind === 'brute';
+    this.enemies.push({ x, y, w: kind === 'flyer' ? 30 : large ? 34 : zombie ? 28 : kind === 'assassin' ? 22 : 24,
+      h: kind === 'flyer' ? 24 : large ? 52 : zombie ? 46 : 40, vx: 0, vy: 0, kind, dir: -1, t: (x % 7) / 3, hurt: 0, marked, onGround: false,
+      hp: Math.round((zombie ? 58 : large ? 92 : kind === 'jumper' ? 30 : kind === 'flyer' ? 20 : kind === 'assassin' ? 28 : kind === 'sniper' ? 26 : 40) * scale) });
   }
   startBoss(): void {
     const bossWorld = this.run.mode === 'bossrush' ? this.bossIndex : this.worldIndex;
@@ -400,11 +402,29 @@ export class World {
         e.y += (Math.sin(e.t * 3) * 50 + (Math.abs(p.x - e.x) < 160 ? (p.y - e.y) * 0.7 : 0)) * dt;
       } else {
         if (e.hurt <= 0) {
-          if (e.kind === 'walker' || e.kind === 'zombie') { if (Math.abs(p.x - e.x) < 280) e.dir = toward; e.vx = e.dir * (e.kind === 'zombie' ? 52 : 80); }
-          else if (e.kind === 'jumper') { if (e.onGround) { e.vx = 0; if (e.t > 1.6) { e.t = 0; e.vy = -520; e.vx = toward * 160; } } }
-          else { e.vx = 0; e.dir = toward; if (e.t > 2.2 && Math.abs(p.x - e.x) < 420) { e.t = 0; this.shots.push({ x: e.x + 12, y: e.y + 14, vx: toward * 240, vy: 0, r: 6, friendly: false, dmg: 1, life: 2.4, color: '#fb7185' }); } }
+          if (e.kind === 'walker' || e.kind === 'zombie' || e.kind === 'brute') {
+            if (Math.abs(p.x - e.x) < (e.kind === 'brute' ? 380 : 280)) e.dir = toward;
+            e.vx = e.dir * (e.kind === 'zombie' ? 52 : e.kind === 'brute' ? 48 : 80);
+          } else if (e.kind === 'jumper') {
+            if (e.onGround) { e.vx = 0; if (e.t > 1.6) { e.t = 0; e.vy = -520; e.vx = toward * 160; } }
+          } else if (e.kind === 'assassin') {
+            e.dir = toward;
+            if (Math.abs(p.x - e.x) < 250 && e.t > 1.5) { e.t = 0; e.vx = toward * 300; e.vy = -180; }
+            else e.vx = toward * 130;
+          } else if (e.kind === 'sniper') {
+            e.dir = toward;
+            e.vx = Math.abs(p.x - e.x) < 190 ? -toward * 70 : 0;
+            if (e.t > 2.5 && Math.abs(p.x - e.x) < 500) {
+              e.t = 0;
+              const dx = p.x + p.w / 2 - (e.x + e.w / 2), dy = p.y + p.h / 2 - (e.y + e.h / 2), len = Math.max(1, Math.hypot(dx, dy));
+              this.shots.push({ x: e.x + e.w / 2, y: e.y + e.h / 2, vx: dx / len * 260, vy: dy / len * 260, r: 7, friendly: false, dmg: 1, life: 2.4, color: '#fb7185' });
+            }
+          } else {
+            e.vx = 0; e.dir = toward;
+            if (e.t > 2.2 && Math.abs(p.x - e.x) < 420) { e.t = 0; this.shots.push({ x: e.x + 12, y: e.y + 14, vx: toward * 240, vy: 0, r: 6, friendly: false, dmg: 1, life: 2.4, color: '#fb7185' }); }
+          }
           // do not walk off ledges
-          if ((e.kind === 'walker' || e.kind === 'zombie') && e.onGround && !this.L.solids.some((s) => this.solidActive(s) && hit(e.x + (e.dir > 0 ? e.w + 2 : -4), e.y + e.h + 2, 2, 6, s.x, s.y, s.w, s.h))) { e.dir *= -1; e.vx = 0; }
+          if ((e.kind === 'walker' || e.kind === 'zombie' || e.kind === 'brute') && e.onGround && !this.L.solids.some((s) => this.solidActive(s) && hit(e.x + (e.dir > 0 ? e.w + 2 : -4), e.y + e.h + 2, 2, 6, s.x, s.y, s.w, s.h))) { e.dir *= -1; e.vx = 0; }
         }
         e.vy = Math.min(900, e.vy + 1600 * dt);
         this.move(e, e.vx * dt, e.vy * dt);

@@ -110,6 +110,28 @@ test('zombie mode spawns undead waves and awards run XP', () => {
   assert.ok(store.save.xp > previousXP);
   assert.equal(w.result?.score, 2);
 });
+test('story mode has eight readable enemy archetypes with distinct combat patterns', () => {
+  const kinds = ['walker', 'jumper', 'shooter', 'flyer', 'zombie', 'brute', 'assassin', 'sniper'];
+  const w = new World({ mode: 'story', level: 0 });
+  w.enemies = [];
+  for (const [i, kind] of kinds.entries()) w.spawn(kind, 120 + i * 70, 320);
+  assert.deepEqual(w.enemies.map((e) => e.kind), kinds);
+  assert.ok(w.enemies.find((e) => e.kind === 'brute').hp > w.enemies.find((e) => e.kind === 'walker').hp);
+  assert.ok(w.enemies.find((e) => e.kind === 'assassin').w < w.enemies.find((e) => e.kind === 'walker').w);
+
+  w.enemies = [];
+  w.p.x = 500;
+  w.spawn('assassin', 300, 320);
+  w.enemies[0].t = 1.49;
+  w.updateEnemies(DT);
+  assert.ok(w.enemies[0].vx > 250, 'assassin commits to a visible, fast dash');
+
+  w.enemies = [];
+  w.spawn('sniper', 600, 320);
+  w.enemies[0].t = 2.49;
+  w.updateEnemies(DT);
+  assert.ok(w.shots.some((s) => !s.friendly), 'sniper fires a dodgeable aimed shot after its windup');
+});
 test('attacking kills an enemy and rewards coins', () => {
   resetSave(); const w = new World({ mode: 'story', level: 0 });
   const e = w.enemies[0]; w.enemies = [e]; e.y = 320;

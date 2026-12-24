@@ -180,8 +180,9 @@ export class Arena {
   /** Starts an attack; the hit lands inside the active window (tryHit). */
   private startAttack(i: number, move: Atk): void {
     const f = this.s.f[i]!, m = moveData(f, move);
+    if (f.cool > 0) return;
     f.move = move; f.attack = m.atk; f.cool = Math.max(f.cool, m.cool); f.hitDone = false;
-    this.fx('swing', f.x + W / 2 + f.face * 20, f.y + 22, i);
+    this.fx('swing', f.x + W / 2 + f.face * 20, f.y + 22, i, undefined, f.move === 'heavy' ? f.weapon : move);
   }
 
   private tryHit(i: number): void {
@@ -194,7 +195,9 @@ export class Arena {
     // Ranged heavies (flame wave / laser / crescent wave) launch instead of striking.
     if (m.ranged && f.move === 'heavy') {
       const w = arenaWeapon(f.weapon);
-      const kind = w.heavy === 'laser' ? 'beam' : w.heavy === 'flame' ? 'flame' : 'wave';
+      const kind = w.heavy === 'laser' || w.heavy === 'plasma' ? 'beam'
+        : w.heavy === 'bow' ? 'arrow' : w.heavy === 'flame' || w.heavy === 'inferno' ? 'flame'
+          : w.heavy === 'frost' ? 'spear' : w.heavy === 'toxic' ? 'toxin' : 'wave';
       this.spawnShot(i, { x: f.x + W / 2 + f.face * 26, y: f.y + 24, vx: f.face * (kind === 'beam' ? 1500 : kind === 'flame' ? 380 : 430), vy: 0, r: kind === 'beam' ? 10 : 14, dmg: m.dmg, kind, color: w.color, life: 0.9, stun: m.stun });
       return;
     }
@@ -242,6 +245,7 @@ export class Arena {
     const f = this.s.f[i]!;
     const h = f.hist;
     const linked = f.comboT2 > 0;
+    if (linked && f.chain >= 5) { f.chain = 0; f.hist = []; f.comboT2 = 0; }
     if (h.length >= 2 && h[h.length - 1] === move && h[h.length - 2] === move) { // three of a kind resets
       f.chain = 1; f.hist = [move]; f.comboT2 = COMBO_WINDOW; return;
     }
@@ -256,15 +260,15 @@ export class Arena {
   /** Weapon ability (SPECIAL): every weapon and kit delivers something different. */
   private special(i: number): void {
     const s = this.s, f = s.f[i]!, o = s.f[1 - i]!, w = arenaWeapon(f.weapon);
-    f.energy = 0; f.attack = 0.4; f.move = 'special'; f.hitDone = true; f.face = o.x >= f.x ? 1 : -1;
-    this.fx('special', f.x + W / 2, f.y + H / 2, i);
+    f.energy = 0; f.attack = 0.4; f.cool = Math.max(f.cool, 0.45); f.move = 'special'; f.hitDone = true; f.face = o.x >= f.x ? 1 : -1;
+    this.fx('special', f.x + W / 2, f.y + H / 2, i, undefined, f.weapon);
     const dx = o.x - f.x, adx = Math.abs(dx), dir = f.face;
     switch (w.ability) {
       case 'bolt': // chain lightning: instant strike in reach
-        if (adx < 210) this.damage(1 - i, Math.round(w.abDmg * 1.1), dir * 300, -260, false), o.hurt = Math.max(o.hurt, 0.35);
+        if (adx < 210) this.specialHit(i, Math.round(w.abDmg * 1.1), dir * 300, -260), o.hurt = Math.max(o.hurt, 0.35);
         break;
       case 'eruption': // radial fire burst around the caster
-        if (adx < 150 && Math.abs(o.y - f.y) < 90) this.damage(1 - i, w.abDmg, dir * 430, -400, true);
+        if (adx < 150 && Math.abs(o.y - f.y) < 90) this.specialHit(i, w.abDmg, dir * 430, -400);
         break;
       case 'spear': // piercing ice spear
         this.spawnShot(i, { x: f.x + W / 2 + dir * 26, y: f.y + 22, vx: dir * 620, vy: 0, r: 12, dmg: w.abDmg, kind: 'spear', color: w.color, life: 0.8, stun: 0.25 });
@@ -272,7 +276,7 @@ export class Arena {
       case 'slashvoid': { // blink through the opponent and slash
         const target = Math.max(10, Math.min(ARENA_W - W - 10, o.x - dir * 34));
         f.x = target; f.invuln = Math.max(f.invuln, 0.3);
-        if (adx < 120) this.damage(1 - i, Math.round(w.abDmg * 1.2), dir * 240, -220, false);
+        if (adx < 120) this.specialHit(i, Math.round(w.abDmg * 1.2), dir * 240, -220);
         this.fx('dash', f.x + W / 2, f.y + H / 2, i);
         break;
       }
@@ -282,7 +286,54 @@ export class Arena {
       case 'bladeWave': // crescent plasma wave
         this.spawnShot(i, { x: f.x + W / 2 + dir * 26, y: f.y + 22, vx: dir * 460, vy: 0, r: 15, dmg: w.abDmg, kind: 'wave', color: w.color, life: 0.9, stun: 0 });
         break;
+      case 'overdrive':
+        if (adx < 120 && Math.abs(o.y - f.y) < 80) this.specialHit(i, w.abDmg, dir * 280, -180);
+        break;
+      case 'fireburst':
+        if (adx < 165 && Math.abs(o.y - f.y) < 100) this.specialHit(i, w.abDmg, dir * 380, -300);
+        this.fx('big', f.x + W / 2 + dir * 48, f.y + H / 2, i, w.abDmg);
+        break;
+      case 'voidrift': {
+        const target = Math.max(10, Math.min(ARENA_W - W - 10, o.x - dir * 36));
+        f.x = target; f.invuln = Math.max(f.invuln, 0.22);
+        if (adx < 125 && Math.abs(o.y - f.y) < 90) this.specialHit(i, w.abDmg, dir * 320, -220);
+        this.fx('dash', f.x + W / 2, f.y + H / 2, i);
+        break;
+      }
+      case 'quake':
+        if (adx < 150 && Math.abs(o.y - f.y) < 100) this.specialHit(i, w.abDmg, dir * 260, -360);
+        this.fx('big', f.x + W / 2, f.y + H - 4, i, w.abDmg);
+        break;
+      case 'arrowFan':
+        for (const spread of [-0.18, 0, 0.18]) this.spawnShot(i, {
+          x: f.x + W / 2 + dir * 26, y: f.y + 22, vx: dir * 540, vy: spread * 540,
+          r: 8, dmg: w.abDmg, kind: 'arrow', color: w.color, life: 1, stun: 0,
+        });
+        break;
+      case 'frostNova':
+        this.spawnShot(i, { x: f.x + W / 2 + dir * 24, y: f.y + 24, vx: dir * 520, vy: 0, r: 16, dmg: w.abDmg, kind: 'spear', color: w.color, life: 0.85, stun: 0.42 });
+        break;
+      case 'venom':
+        for (const spread of [-0.13, 0, 0.13]) this.spawnShot(i, {
+          x: f.x + W / 2 + dir * 22, y: f.y + 24, vx: dir * 350, vy: spread * 350,
+          r: 11, dmg: w.abDmg, kind: 'toxin', color: w.color, life: 0.8, stun: 0.12,
+        });
+        break;
+      case 'plasmaField':
+        this.spawnShot(i, { x: f.x + W / 2 + dir * 26, y: f.y + 24, vx: dir * 1400, vy: 0, r: 14, dmg: w.abDmg, kind: 'beam', color: w.color, life: 0.65, stun: 0.2 });
+        break;
     }
+  }
+
+  private specialHit(i: number, amount: number, vx: number, vy: number): void {
+    const o = this.s.f[1 - i]!;
+    if (o.blocking) {
+      const chip = Math.max(1, Math.round(amount * 0.2));
+      o.hp = Math.max(0, o.hp - chip);
+      this.fx('block', o.x + W / 2 + o.face * 14, o.y + 24, 1 - i, chip);
+      return;
+    }
+    this.damage(1 - i, amount, vx, vy, amount >= 26);
   }
 
   private spawnShot(i: number, shot: Omit<ArenaShot, 'owner'>): void {
@@ -302,13 +353,13 @@ export class Arena {
         if (o.blocking) {
           if (o.guard > 0) { o.counter = COUNTER_WINDOW; this.fx('perfect', o.x + W / 2, o.y + 24, 1 - q.owner); }
           else {
-            const chip = Math.max(1, Math.round(q.dmg * 0.25));
+            const chip = Math.max(1, Math.round(q.dmg * (q.kind === 'arrow' ? 0.12 : 0.25)));
             o.hp = Math.max(0, o.hp - chip);
             this.fx('block', o.x + W / 2, o.y + 22, 1 - q.owner, chip);
           }
         } else {
           this.damage(1 - q.owner, q.dmg, Math.sign(q.vx) * 220, -200, q.dmg >= 20);
-          if (q.stun > 0) o.hurt = Math.max(o.hurt, q.stun);
+          if (q.stun > 0 && o.invuln <= 0) o.hurt = Math.max(o.hurt, q.stun);
         }
         s.shots.splice(n, 1);
       } else if (q.life <= 0 || q.x < -30 || q.x > ARENA_W + 30) s.shots.splice(n, 1);

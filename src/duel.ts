@@ -6,7 +6,7 @@ import { loadChar, CharId, CHAR_IDS } from './game/sprites.js';
 import { fx } from './game/render.js';
 import { createLink, Link } from './services/net.js';
 import { input } from './services/input.js';
-import { audio, buzz } from './services/audio.js';
+import { audio, buzz, weaponSound } from './services/audio.js';
 import { save } from './services/save.js';
 import { fighterDef } from './data/fighters.js';
 import { arenaDef, ARENAS } from './data/arenas.js';
@@ -210,12 +210,12 @@ export class Duel {
       const ev = save.settings.dmg ? e : { ...e, n: undefined };
       const f: Fighter | undefined = this.state.f[ev.p === 1 ? 1 : 0];
       fx.event(ev, fighterDef(f!.char).color, f!.face);
-      if (ev.type === 'swing') audio.play('attack');
+      if (ev.type === 'swing') audio.play(ev.s ? weaponSound(ev.s) : 'attack');
       else if (ev.type === 'hit' || ev.type === 'big') { audio.play('hit'); if (ev.p === this.me) buzz(ev.type === 'big' ? 70 : 30); }
       else if (ev.type === 'jump') audio.play('jump');
       else if (ev.type === 'land') audio.play('land');
       else if (ev.type === 'dash') audio.play('dash');
-      else if (ev.type === 'special') audio.play('special');
+      else if (ev.type === 'special') audio.play(ev.s ? weaponSound(ev.s) : 'special');
       else if (ev.type === 'shot') audio.play('attack');
       else if (ev.type === 'block') audio.play('block');
       else if (ev.type === 'perfect') { audio.play('perfect'); if (ev.p === this.me) buzz(40); }

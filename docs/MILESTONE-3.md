@@ -67,3 +67,11 @@ The `main` branch did not compile. Root causes found and fixed:
 - Android Gradle builds were not run in this environment (no Android SDK); `assembleDebug/Release` must be verified via the existing GitHub Actions workflow or locally. No Release APK is claimed here.
 - Real-device LAN discovery (UDP multicast on two phones) still needs a hardware test; the code path is unchanged from M2 and covered on desktop by the BroadcastChannel fallback.
 - No new audio files (game remains 100% synthesized WebAudio, by design).
+
+## 10. PR #5 follow-up — combat pack
+
+- Added the eight requested arena weapons with separate heavy/special definitions, documented strengths and weaknesses, distinct heavy trails/projectiles, and synthesized weapon-specific audio. Three supplied weapon concept illustrations are shown in the duel armory.
+- Added brute, assassin, and sniper story enemies alongside the five existing archetypes. The assassin commits to a readable dash; the sniper signals its aimed shot before firing.
+- Added supplied fighter concept portraits and weapon art to the loadout, plus arena control icons on the actual touch buttons, a pressed/cooldown/ready display, and cooldown enforcement for attacks. LAN continues to serialize the authoritative combat state and selected weapon through the existing protocol.
+- Verification on this follow-up: strict production build passed; `npm test` passed 69/69; browser walkthrough passed including all arena control mappings, supplied icon/art loading, and all 14 armory entries; two-tab LAN browser duel passed; visual screenshot sweep reported clean.
+- Not verified here: physical-device multitouch/LAN on two phones and Android Gradle builds. The browser duel uses the existing desktop transport fallback, so it does not establish real Wi-Fi discovery on hardware.

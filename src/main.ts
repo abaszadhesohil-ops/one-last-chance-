@@ -300,10 +300,17 @@ const SCREENS: Record<string, () => string> = {
   },
   kitshop: () => {
     const tabs = `<nav class="tabs">${[['fighters', 'FIGHTERS'], ['weapons', 'DUEL WEAPONS'], ['arenas', 'ARENAS']].map(([id, n]) => btn('kittab:' + id, tr(n!), kitTab === id ? 'primary' : '')).join('')}</nav>`;
+    const fighterArt: Record<string, string> = {
+      ember: '01_red_flame.png', volt: '02_blue_lightning.png', wraith: '03_purple_void.png', frost: '06_ice_guardian.png',
+    };
     const body = kitTab === 'fighters'
-      ? FIGHTERS.map((f) => buyCard('kit', f.id, f.name, `${f.desc} · ${f.perk}`, f.price, save.kits.includes(f.id), save.kit === f.id, `<div class="blade" style="background:${f.color}"></div>`)).join('')
+      ? FIGHTERS.map((f) => buyCard('kit', f.id, f.name, `${f.desc} · ${f.perk}`, f.price, save.kits.includes(f.id), save.kit === f.id,
+        `<img class="fighter-concept" src="img/fighter-concepts/${fighterArt[f.id]}" alt="${tr(f.name)} concept"><div class="blade" style="background:${f.color}"></div>`)).join('')
       : kitTab === 'weapons'
-        ? ARSENAL.map((w) => buyCard('aweapon', w.id, w.name, w.desc, w.price, save.arenaWeapons.includes(w.id), save.arenaWeapon === w.id, `<div class="blade" style="background:${w.color}"></div>`)).join('')
+        ? ARSENAL.map((w) => buyCard('aweapon', w.id, w.name,
+          `${w.desc} · ${tr('HEAVY: {0}', w.heavyName)} · ${tr('SPECIAL: {0}', w.abilityName)} · ${tr('STRENGTH: {0}', w.strength)} · ${tr('WEAKNESS: {0}', w.weakness)}`,
+          w.price, save.arenaWeapons.includes(w.id), save.arenaWeapon === w.id,
+          `${w.art ? `<img class="weapon-concept" src="img/weapon-concepts/${w.art}" alt="${tr(w.name)} concept">` : ''}<div class="blade" style="background:${w.color}"></div>`)).join('')
         : ARENAS.map((a) => `<article class="card ${save.arena === a.id ? 'on' : ''}"><div class="arenaswatch" style="background:linear-gradient(135deg,${a.sky[0]},${a.sky[1]})"></div><h3>${a.name}</h3><p>${a.desc}</p>${save.arena === a.id ? btn('noop', tr('✓ EQUIPPED'), 'ok', true) : save.arenas.includes(a.id) ? btn('equip:arena:' + a.id, tr('EQUIP'), 'primary') : btn('buy:arena:' + a.id, a.price ? `◉ ${a.price.toLocaleString('en-US')}` : tr('FREE'), 'gold', save.coins < a.price)}</article>`).join('');
     return page('Duel loadout', tabs + `<div class="grid">${body}</div>`, 'menu');
   },
@@ -542,6 +549,22 @@ function act(a: string): void {
 /* ---------- HUD, sizing, loop ---------- */
 const applyScale = () => document.documentElement.style.setProperty('--btn', String(save.settings.buttonScale));
 const applyTouchLayout = () => document.documentElement.classList.toggle('compact-controls', save.settings.touchLayout === 'compact');
+function updateArenaButtons(f: ArenaGame['state']['f'][number]): void {
+  const actions: Record<string, [number, number, boolean?]> = {
+    punch: [f.cool, 0.8], kick: [f.cool, 0.8], heavy: [f.cool, 1.1], grab: [f.cool, 1],
+    down: [f.dashCd, 0.9], special: [1 - f.energy, 1, f.energy >= 1], ult: [1 - f.ult, 1, f.ult >= 1],
+  };
+  for (const [action, [remaining, duration, ready]] of Object.entries(actions)) {
+    document.querySelectorAll<HTMLButtonElement>(`.pad.duelgrid [data-action="${action}"]`).forEach((button) => {
+      const cooling = remaining > 0.015 && !ready;
+      button.classList.toggle('cooldown', cooling);
+      button.classList.toggle('ready', !!ready);
+      button.setAttribute('aria-disabled', cooling ? 'true' : 'false');
+      button.style.setProperty('--cooldown', `${Math.max(0, Math.min(1, remaining / duration))}turn`);
+    });
+  }
+  document.querySelectorAll<HTMLButtonElement>('.pad.duelgrid [data-action="block"]').forEach((button) => button.classList.toggle('blocking', f.blocking));
+}
 function updateHud(): void {
   const w = world!, p = w.p;
   const set = (id: string, v: string) => { const el = $(id); if (el.innerHTML !== v) el.innerHTML = v; };
@@ -572,8 +595,7 @@ function frame(ts: number): void {
     }
     ag.draw(ctx);
     const me = ag.state.f[0]!;
-    $('duelspecial').classList.toggle('ready', me.energy >= 1);
-    $('ultbtn').classList.toggle('ready', me.ult >= 1);
+    updateArenaButtons(me);
     return;
   }
   if (duel.status === 'playing') {
@@ -581,8 +603,7 @@ function frame(ts: number): void {
     if (duel.status !== 'playing') return;
     duel.draw(ctx);
     const me = duel.state.f[duel.me]!;
-    $('duelspecial').classList.toggle('ready', me.energy >= 1);
-    $('ultbtn').classList.toggle('ready', me.ult >= 1);
+    updateArenaButtons(me);
     if (over !== duelOver) { duelOver = over; input.clear(); show(over ? 'duelend' : 'duel'); }
     return;
   }

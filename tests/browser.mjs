@@ -43,6 +43,16 @@ try {
   save = await page.evaluate(() => window.__olc.save);
   assert.equal(save.coins, 3200, 'progress survives reload');
   await tap('start'); await page.waitForSelector('[data-act="go:map"]');
+  await tap('go:kitshop');
+  await page.waitForFunction(() => {
+    const imgs = [...document.querySelectorAll('.fighter-concept')];
+    return imgs.length === 4 && imgs.every((img) => img.complete && img.naturalWidth > 0);
+  });
+  await tap('kittab:weapons');
+  assert.equal(await page.locator('.card').count(), 14, 'all arena weapons are presented in the loadout');
+  assert.ok(await page.locator('.weapon-concept').evaluateAll((imgs) => imgs.length === 3 && imgs.every((img) => img.complete && img.naturalWidth > 0)), 'weapon concept art loads');
+  assert.ok(await page.locator('.card').filter({ hasText: 'STRENGTH:' }).count() >= 8, 'new weapons show strengths and weaknesses');
+  await tap('go:menu');
   // gameplay with real multi-touch (run + jump at once)
   await tap('intro:story:0');
   assert.ok(await page.isVisible('.pad.right [data-action="jump"]'));
@@ -80,6 +90,20 @@ try {
   await page.waitForTimeout(3300); // countdown
   assert.ok(await page.isVisible('.pad.duelgrid'), 'nine-button duel pad shown');
   assert.ok(await page.isVisible('#ultbtn'), 'ultimate button exists');
+  assert.equal(await page.locator('.pad.duelgrid .control-icon').count(), 9, 'every arena action has a supplied icon');
+  assert.ok(await page.locator('.pad.duelgrid .control-icon').evaluateAll((imgs) => imgs.every((img) => img.complete && img.naturalWidth > 0)), 'arena icons load as images');
+  await page.evaluate(() => { window.__olc.arena.state.f[0].energy = 1; window.__olc.arena.state.f[0].ult = 1; });
+  for (const action of ['jump', 'special', 'ult', 'punch', 'kick', 'heavy', 'down', 'grab']) {
+    const key = action === 'down' ? 'dash' : action;
+    const before = await page.evaluate((field) => window.__olc.arena.mine[field], key);
+    await page.locator(`.pad.duelgrid [data-action="${action}"]`).click({ force: true });
+    await page.waitForTimeout(90);
+    assert.ok(await page.evaluate(({ field, value }) => window.__olc.arena.mine[field] > value, { field: key, value: before }), `${action} button is wired to gameplay`);
+  }
+  const block = await page.locator('.pad.duelgrid [data-action="block"]').boundingBox();
+  await page.mouse.move(block.x + block.width / 2, block.y + block.height / 2); await page.mouse.down(); await page.waitForTimeout(100);
+  assert.ok(await page.evaluate(() => window.__olc.arena.mine.blockHeld), 'block is held while pressed');
+  await page.mouse.up();
   await page.click('.pad.duelgrid [data-action="punch"]'); await page.waitForTimeout(500);
   assert.ok(await page.evaluate(() => window.__olc.arena.state.f[1].hp) <= 100, 'arena fight runs');
   await shot('s_arena_fight');

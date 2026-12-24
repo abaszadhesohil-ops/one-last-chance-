@@ -6,7 +6,7 @@ export type SolidKind = 'ground' | 'block' | 'conveyor' | 'ice' | 'crumble' | 's
 export interface Solid { x: number; y: number; w: number; h: number; kind: SolidKind; dir?: number; t?: number; ox?: number; gone?: boolean; dx?: number; }
 export interface Hazard { x: number; y: number; w: number; h: number; kind: 'spike' | 'laser' | 'icicle' | 'sand'; phase?: number; vy?: number; y0?: number; }
 export interface Item { x: number; y: number; kind: 'coin' | 'shard' | 'gem' | 'heart' | 'checkpoint' | 'lever' | 'crate'; got?: boolean; }
-export type EnemyKind = 'walker' | 'jumper' | 'shooter' | 'flyer' | 'zombie';
+export type EnemyKind = 'walker' | 'jumper' | 'shooter' | 'flyer' | 'zombie' | 'brute' | 'assassin' | 'sniper';
 export interface Spawn { x: number; y: number; kind: EnemyKind; marked?: boolean; }
 export interface Level {
   solids: Solid[]; hazards: Hazard[]; items: Item[]; spawns: Spawn[]; ropes: { x: number; y: number; len: number }[];
@@ -32,7 +32,7 @@ const coins = (L: Level, x: number, y: number, n: number, gap = 36) => { for (le
 /** Appends one segment at x and returns the new right edge. */
 export function addSegment(L: Level, seg: Segment, x: number, r: () => number, difficulty: number): number {
   const enemy = (ex: number) => {
-    const pool: EnemyKind[] = ['walker', 'walker', 'jumper', 'shooter', 'flyer'];
+    const pool: EnemyKind[] = ['walker', 'walker', 'jumper', 'shooter', 'flyer', 'brute', 'assassin', 'sniper'];
     const kind = pool[Math.floor(r() * Math.min(pool.length, 2 + difficulty))]!;
     L.spawns.push({ x: ex, y: kind === 'flyer' ? FLOOR - 120 : FLOOR - 40, kind });
   };

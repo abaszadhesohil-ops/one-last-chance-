@@ -144,12 +144,35 @@ function drawShot(c: Ctx, shot: ArenaState['shots'][number]): void {
     c.strokeStyle = '#fff'; c.lineWidth = 3; c.stroke();
   } else if (shot.kind === 'wave') {
     c.beginPath(); c.arc(shot.x, shot.y, shot.r, -0.9, 0.9); c.stroke(); c.lineWidth = 4; c.stroke();
-  } else if (shot.kind === 'spear') {
+  } else if (shot.kind === 'spear' || shot.kind === 'arrow') {
     const dir = Math.sign(shot.vx);
     c.beginPath(); c.moveTo(shot.x + dir * shot.r, shot.y); c.lineTo(shot.x - dir * shot.r, shot.y - shot.r * 0.6); c.lineTo(shot.x - dir * shot.r, shot.y + shot.r * 0.6); c.closePath(); c.fill();
+  } else if (shot.kind === 'toxin') {
+    c.globalAlpha = 0.72; c.beginPath(); c.arc(shot.x, shot.y, shot.r, 0, Math.PI * 2); c.fill();
+    c.globalAlpha = 0.9; c.beginPath(); c.arc(shot.x, shot.y, shot.r * 0.45, 0, Math.PI * 2); c.stroke();
   } else {
     c.globalAlpha = 0.75; c.beginPath(); c.arc(shot.x, shot.y, shot.r, 0, Math.PI * 2); c.fill();
     c.fillStyle = '#fff'; c.globalAlpha = 0.8; c.beginPath(); c.arc(shot.x, shot.y, shot.r * 0.38, 0, Math.PI * 2); c.fill();
+  }
+  c.restore();
+}
+
+function drawHeavyFx(c: Ctx, x: number, y: number, face: number, weaponId: string, phase: number): void {
+  const weapon = arenaWeapon(weaponId);
+  c.save(); c.translate(x, y); c.scale(face, 1); c.strokeStyle = weapon.color;
+  c.fillStyle = weapon.color; c.lineCap = 'round'; c.lineJoin = 'round';
+  c.globalAlpha = Math.max(0.2, 1 - Math.abs(phase - 0.62) * 1.8);
+  c.shadowColor = weapon.color; c.shadowBlur = 14; c.lineWidth = 5;
+  switch (weapon.heavy) {
+    case 'katana': c.beginPath(); c.moveTo(-2, -46); c.quadraticCurveTo(28, -65, 48, -25); c.stroke(); break;
+    case 'inferno': c.beginPath(); c.arc(8, -30, 32, -1.1, 0.8); c.stroke(); c.beginPath(); c.arc(8, -30, 24, -1, 0.65); c.stroke(); break;
+    case 'reaper': c.beginPath(); c.arc(0, -28, 43, -1.15, 0.6); c.stroke(); c.beginPath(); c.moveTo(25, -8); c.lineTo(42, -23); c.lineTo(46, -2); c.stroke(); break;
+    case 'quake': c.lineWidth = 7; c.beginPath(); c.moveTo(-18, -5); c.lineTo(0, -14); c.lineTo(15, -4); c.lineTo(30, -12); c.stroke(); break;
+    case 'bow': c.beginPath(); c.moveTo(0, -46); c.quadraticCurveTo(34, -27, 0, -8); c.stroke(); c.beginPath(); c.moveTo(6, -27); c.lineTo(43, -27); c.stroke(); break;
+    case 'frost': c.lineWidth = 6; c.beginPath(); c.moveTo(0, -28); c.lineTo(50, -28); c.moveTo(41, -36); c.lineTo(51, -28); c.lineTo(41, -20); c.stroke(); break;
+    case 'toxic': for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(9, -23 + i * 7); c.lineTo(34, -38 + i * 10); c.stroke(); } break;
+    case 'plasma': c.lineWidth = 8; c.beginPath(); c.moveTo(2, -28); c.lineTo(50, -28); c.stroke(); c.lineWidth = 2; c.beginPath(); c.moveTo(2, -28); c.lineTo(50, -28); c.strokeStyle = '#fff'; c.stroke(); break;
+    default: c.beginPath(); c.arc(4, -30, 30, -0.9, 0.65); c.stroke();
   }
   c.restore();
 }
@@ -179,16 +202,17 @@ export function renderArena(c: Ctx, s: ArenaState, w: number, h: number, t: numb
     const charged = f.energy >= 1 || f.ult >= 1;
     glow(c, x, y - 28, charged ? 58 : 36, f.ult >= 1 ? '#f8be00' : currentLook.color, charged ? 0.55 + Math.sin(t * 8) * 0.2 : 0.25);
     const flashing = f.invuln > 0 && Math.floor(t * 30) % 2 === 0;
+    const attackPhase = f.attack > 0 && isAttack(f.move) ? 1 - f.attack / moveData(f, f.move).atk : -1;
     if (view.actors[index].ready) {
       const clip = spriteClip(f, pose, id); view.actors[index].play(clip);
       if (f.dash > 0) view.actors[index].draw(c, x - f.face * 34, y, f.face, 0.3, flashing);
       view.actors[index].draw(c, x, y, f.face, 1, flashing);
     } else {
       const body: Skin = { ...currentLook.skin, outline: currentLook.color };
-      const attackPhase = f.attack > 0 && isAttack(f.move) ? 1 - f.attack / moveData(f, f.move).atk : -1;
       if (f.dash > 0) drawHeroBlend(c, x - f.face * 34, y, f.face, 'slide', pose, mix, f.anim, body, currentLook.scarf, weaponColor);
       drawHeroBlend(c, x, y, f.face, 'idle', pose, mix, f.anim, body, currentLook.scarf, weaponColor, 1, attackPhase);
     }
+    if (f.move === 'heavy' && f.attack > 0 && attackPhase >= 0.3 && attackPhase <= 0.92) drawHeavyFx(c, x, y - 30, f.face, f.weapon, attackPhase);
     if (f.blocking) { c.strokeStyle = '#67e8f9'; c.lineWidth = 3; c.globalAlpha = 0.8; c.beginPath(); c.arc(x, y - 27, 34, 0, Math.PI * 2); c.stroke(); c.globalAlpha = 1; }
     if (i === me) { c.fillStyle = currentLook.color; c.beginPath(); c.moveTo(x - 6, y - 74); c.lineTo(x + 6, y - 74); c.lineTo(x, y - 66); c.fill(); }
   });
