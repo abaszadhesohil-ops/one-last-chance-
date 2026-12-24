@@ -35,12 +35,17 @@ const domDecode: Decode = (src) => new Promise((res, rej) => {
   img.src = src;
 });
 
-/** Loads every sheet of one character (body + fx). `decode` is injectable for tests. */
+/** Loads every sheet of one character (body + fx). `decode` is injectable for tests.
+ *  Rejects when the asset modules are the regenerated-empty stubs, so callers fall back
+ *  to the procedural hero renderer instead of attaching blank sheets. */
 export function loadChar(id: CharId, decode: Decode = domDecode): Promise<Record<string, HTMLImageElement>> {
   let p = cache.get(id);
   if (!p) {
     p = SOURCES[id]()
-      .then((srcs) => Promise.all(Object.entries(srcs).map(async ([k, src]) => [k, await decode(src)] as const)))
+      .then((srcs) => {
+        if (!Object.keys(srcs).length) throw new Error(`no sheets bundled for ${id} (run scripts/convert_sprites.py)`);
+        return Promise.all(Object.entries(srcs).map(async ([k, src]) => [k, await decode(src)] as const));
+      })
       .then((pairs) => Object.fromEntries(pairs) as Record<string, HTMLImageElement>);
     cache.set(id, p);
     p.catch(() => cache.delete(id)); // a failed load can be retried

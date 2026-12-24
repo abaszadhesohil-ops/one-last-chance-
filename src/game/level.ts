@@ -11,6 +11,8 @@ export interface Spawn { x: number; y: number; kind: EnemyKind; marked?: boolean
 export interface Level {
   solids: Solid[]; hazards: Hazard[]; items: Item[]; spawns: Spawn[]; ropes: { x: number; y: number; len: number }[];
   length: number; exitX: number; objective: Objective; mechanic: Mechanic; arena?: { x: number; w: number };
+  /** Seal puzzle: press the pads in the mural's order to open the exit gate. */
+  puzzle?: { seq: number[]; pads: { x: number }[]; muralX: number };
 }
 
 export function rng(seed: number): () => number {
@@ -132,5 +134,14 @@ export function buildLevel(index: number): Level {
     for (const i of [0, 2, starts.length - 1]) L.spawns.push({ x: starts[i]! + 100, y: FLOOR - 40, kind: 'walker', marked: true });
   }
   L.exitX = x + 480; L.length = x + 700;
+  if (objective === 'symbols') {
+    // Three floor pads before the exit gate; the mural at the level start shows the order.
+    L.puzzle = {
+      seq: [0, 1, 2].sort(() => r() - 0.5),
+      pads: [{ x: x + 60 }, { x: x + 190 }, { x: x + 320 }],
+      muralX: starts[0]! + 60,
+    };
+    L.solids.push({ x: x + 420, y: 0, w: 30, h: FLOOR, kind: 'gate' });
+  }
   return L;
 }

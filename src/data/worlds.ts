@@ -1,8 +1,8 @@
 /** Campaign definition: 8 worlds x 4 levels. */
 export type Mechanic = 'spring' | 'conveyor' | 'crumble' | 'sand' | 'water' | 'laser' | 'ice' | 'mixed';
-export type Objective = 'exit' | 'shards' | 'lever' | 'hunt' | 'boss';
+export type Objective = 'exit' | 'shards' | 'lever' | 'symbols' | 'hunt' | 'boss';
 export type Move = 'charge' | 'leap' | 'slam' | 'fan' | 'orb' | 'rain' | 'laser' | 'summon' | 'teleport' | 'spikes';
-export interface BossDef { name: string; title: string; hp: number; color: string; glow: string; size: number; moves: Move[]; shape: number; }
+export interface BossDef { name: string; title: string; hp: number; color: string; glow: string; size: number; moves: Move[]; shape: number; phases?: number; }
 export interface WorldDef { name: string; mechanic: Mechanic; hint: string; bg: string; tint: string; ground: string; edge: string; boss: BossDef; }
 
 export const WORLDS: WorldDef[] = [
@@ -21,14 +21,20 @@ export const WORLDS: WorldDef[] = [
   { name: 'Ice Mountain', mechanic: 'ice', hint: 'Ice is slippery. Watch for icicles.', bg: 'story_mode_map', tint: 'rgba(120,190,255,0.62)', ground: '#31506b', edge: '#e0f2fe',
     boss: { name: 'FROST COLOSSUS', title: 'The mountain wakes', hp: 660, color: '#1e3a8a', glow: '#bae6fd', size: 1.35, moves: ['rain', 'slam', 'leap'], shape: 6 } },
   { name: 'ZERO Tower', mechanic: 'mixed', hint: 'Every trial at once.', bg: 'boss_introduction', tint: 'rgba(8,4,24,0.62)', ground: '#14102a', edge: '#8d4fff',
-    boss: { name: 'ZERO PRIME', title: 'Your one last chance', hp: 900, color: '#1e1b4b', glow: '#c084fc', size: 1.4, moves: ['slam', 'laser', 'fan', 'teleport', 'rain', 'orb', 'summon', 'charge'], shape: 7 } },
+    boss: { name: 'ZERO PRIME', title: 'Your one last chance', hp: 900, color: '#1e1b4b', glow: '#c084fc', size: 1.4, moves: ['slam', 'laser', 'fan', 'teleport', 'rain', 'orb', 'summon', 'charge'], shape: 7, phases: 3 } },
 ];
 
 export const LEVEL_COUNT = 32;
 export const worldOf = (level: number): number => Math.floor(level / 4);
-export const objectiveOf = (level: number): Objective => (['exit', 'shards', level % 8 < 4 ? 'lever' : 'hunt', 'boss'] as Objective[])[level % 4]!;
+/** Level objectives: worlds 5–8 replace the lever/hunt slot with the three-seal puzzle. */
+export const objectiveOf = (level: number): Objective => {
+  const slot = level % 4;
+  if (slot === 2 && worldOf(level) >= 4) return 'symbols';
+  return (['exit', 'shards', slot === 2 ? 'lever' : 'hunt', 'boss'] as Objective[])[slot]!;
+};
 export const levelName = (level: number): string => `${worldOf(level) + 1}-${(level % 4) + 1}`;
 export const OBJECTIVE_TEXT: Record<Objective, string> = {
   exit: 'Reach the exit portal', shards: 'Collect 3 data shards, then exit', lever: 'Pull the lever (USE) to open the exit',
+  symbols: 'Puzzle: press the three seals in the mural\'s order',
   hunt: 'Defeat every red-marked enemy, then exit', boss: 'Defeat the boss',
 };
