@@ -18,35 +18,59 @@ export type Pose = 'idle' | 'walk' | 'run' | 'jump' | 'fall' | 'attack' | 'hurt'
 
 const line = (c: Ctx, pts: number[]) => { c.beginPath(); c.moveTo(pts[0]!, pts[1]!); for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i]!, pts[i + 1]!); c.stroke(); };
 
-/** Draws the hero with feet at (x, y). Limb angles are procedural per pose. */
-export function drawHero(c: Ctx, x: number, y: number, face: number, pose: Pose, t: number, skin: Skin, scarf: string, weaponColor: string, scale = 1): void {
-  c.save(); c.translate(x, y); c.scale(face * scale, scale); c.lineCap = 'round'; c.lineJoin = 'round';
-  let lean = 0, hipY = -22, legA = [-6, 0], legB = [6, 0], armA = [-9, -24], armB = [9, -24], breathe = Math.sin(t * 3) * 1;
+/** The renderer only needs these three fields; full Skins and kit-derived looks both satisfy it. */
+export type SkinLook = Pick<Skin, 'body' | 'outline' | 'eye'>;
+
+export interface LimbTargets { lean: number; hipY: number; legA: number[]; legB: number[]; armA: number[]; armB: number[]; breathe: number; }
+const IDLE_TARGETS: LimbTargets = { lean: 0, hipY: -22, legA: [-6, 0], legB: [6, 0], armA: [-9, -24], armB: [9, -24], breathe: 0 };
+const mix1 = (a: number, b: number, k: number) => a + (b - a) * k;
+function mixTargets(A: LimbTargets, B: LimbTargets, k: number): LimbTargets {
+  return {
+    lean: mix1(A.lean, B.lean, k), hipY: mix1(A.hipY, B.hipY, k), breathe: mix1(A.breathe, B.breathe, k),
+    legA: A.legA.map((v, i) => mix1(v, B.legA[i]!, k)), legB: A.legB.map((v, i) => mix1(v, B.legB[i]!, k)),
+    armA: A.armA.map((v, i) => mix1(v, B.armA[i]!, k)), armB: A.armB.map((v, i) => mix1(v, B.armB[i]!, k)),
+  };
+}
+
+/** Procedural limb targets per pose. `attackPhase` (0..1) drives anticipation → strike → follow-through. */
+export function limbTargets(pose: Pose, t: number, attackPhase = -1): LimbTargets {
+  const T: LimbTargets = { ...IDLE_TARGETS, breathe: Math.sin(t * 3) * 1 };
   if (pose === 'run' || pose === 'walk') {
     const f = pose === 'run' ? 14 : 9, s = Math.sin(t * f), a = pose === 'run' ? 15 : 9;
-    lean = pose === 'run' ? 7 : 2; legA = [s * a, -Math.max(0, Math.cos(t * f)) * 9]; legB = [-s * a, -Math.max(0, -Math.cos(t * f)) * 9];
-    armA = [-s * a, -26]; armB = [s * a, -26]; breathe = Math.abs(s) * 2;
-  } else if (pose === 'jump') { legA = [-9, -8]; legB = [8, -13]; armA = [-12, -46]; armB = [13, -44]; }
-  else if (pose === 'fall') { legA = [-10, -3]; legB = [9, -6]; armA = [-17, -38]; armB = [17, -38]; }
-  else if (pose === 'hurt') { lean = -9; legA = [-3, -2]; legB = [12, -6]; armA = [-18, -42]; armB = [6, -46]; }
-  else if (pose === 'victory') { const h = Math.abs(Math.sin(t * 5)) * 4; armA = [-15, -58 - h]; armB = [15, -58 - h]; legA = [-10, 0]; legB = [10, 0]; }
-  else if (pose === 'slide') { lean = -14; hipY = -9; legA = [18, 0]; legB = [13, -7]; armA = [-20, -4]; armB = [3, -12]; }
-  else if (pose === 'swing') { armA = [0, -58]; armB = [3, -58]; legA = [-10, -7]; legB = [-4, -2]; }
-  else if (pose === 'wall') { legA = [10, -4]; legB = [8, -15]; armA = [13, -42]; armB = [-10, -26]; }
-  else if (pose === 'block') { lean = -3; legA = [-11, -2]; legB = [11, -4]; armA = [7, -34]; armB = [11, -26]; }
-  else if (pose === 'ult') { legA = [-13, -3]; legB = [13, -3]; armA = [-7, -60 + Math.sin(t * 20) * 3]; armB = [7, -60 - Math.sin(t * 20) * 3]; lean = 0; }
+    T.lean = pose === 'run' ? 7 : 2; T.legA = [s * a, -Math.max(0, Math.cos(t * f)) * 9]; T.legB = [-s * a, -Math.max(0, -Math.cos(t * f)) * 9];
+    T.armA = [-s * a, -26]; T.armB = [s * a, -26]; T.breathe = Math.abs(s) * 2;
+  } else if (pose === 'jump') { T.legA = [-9, -8]; T.legB = [8, -13]; T.armA = [-12, -46]; T.armB = [13, -44]; }
+  else if (pose === 'fall') { T.legA = [-10, -3]; T.legB = [9, -6]; T.armA = [-17, -38]; T.armB = [17, -38]; }
+  else if (pose === 'hurt') { T.lean = -9; T.legA = [-3, -2]; T.legB = [12, -6]; T.armA = [-18, -42]; T.armB = [6, -46]; }
+  else if (pose === 'victory') { const h = Math.abs(Math.sin(t * 5)) * 4; T.armA = [-15, -58 - h]; T.armB = [15, -58 - h]; T.legA = [-10, 0]; T.legB = [10, 0]; }
+  else if (pose === 'slide') { T.lean = -14; T.hipY = -9; T.legA = [18, 0]; T.legB = [13, -7]; T.armA = [-20, -4]; T.armB = [3, -12]; }
+  else if (pose === 'swing') { T.armA = [0, -58]; T.armB = [3, -58]; T.legA = [-10, -7]; T.legB = [-4, -2]; }
+  else if (pose === 'wall') { T.legA = [10, -4]; T.legB = [8, -15]; T.armA = [13, -42]; T.armB = [-10, -26]; }
+  else if (pose === 'block') { T.lean = -3; T.legA = [-11, -2]; T.legB = [11, -4]; T.armA = [7, -34]; T.armB = [11, -26]; }
+  else if (pose === 'ult') { T.legA = [-13, -3]; T.legB = [13, -3]; T.armA = [-7, -60 + Math.sin(t * 20) * 3]; T.armB = [7, -60 - Math.sin(t * 20) * 3]; T.lean = 0; }
+  else if (pose === 'attack') {
+    // Wind back (anticipation) → lunge (strike) → settle (follow-through), with weight shift.
+    const ph = attackPhase < 0 ? 0.75 : Math.max(0, Math.min(1, attackPhase));
+    if (ph < 0.35) { const k = ph / 0.35; T.lean = -6 * k; T.armB = [-10 - 6 * k, -30 - 6 * k]; T.legA = [-10 - 2 * k, 0]; T.legB = [10 + 2 * k, 0]; }
+    else if (ph < 0.7) { const k = (ph - 0.35) / 0.35; T.lean = -6 + 14 * k; T.armB = [-16 + 42 * k, -36 + 34 * k]; T.legA = [-12 - 2 * k, 0]; T.legB = [12 + 4 * k, 0]; }
+    else { const k = (ph - 0.7) / 0.3; T.lean = 8 - 8 * k; T.armB = [26 - 6 * k, -2 + 20 * k]; T.legA = [-14 + 2 * k, 0]; T.legB = [16 - 4 * k, 0]; }
+    T.armA = [4, -26];
+  }
+  return T;
+}
+
+/** Shared stickman body render at already-computed limb targets. */
+function renderHeroBody(c: Ctx, pose: Pose, t: number, T: LimbTargets, skin: SkinLook, scarf: string, weaponColor: string): void {
+  const { lean, hipY, legA, legB, armA, armB, breathe } = T;
   if (pose === 'defeat') { c.translate(0, -5); c.rotate(-Math.PI / 2 * Math.min(1, t * 3)); }
   const neckX = lean, neckY = hipY - 20 + breathe * 0.4, headY = neckY - 10;
   const swinging = pose === 'attack';
-  if (swinging) { lean += 3; armB = [20, neckY + 2]; legA = [-12, 0]; legB = [12, 0]; }
-
   // scarf trails behind
   c.strokeStyle = scarf; c.lineWidth = 5;
   c.beginPath(); c.moveTo(neckX, neckY + 1);
   const flow = pose === 'idle' ? 1 : 2;
   c.bezierCurveTo(neckX - 10, neckY - 2 + Math.sin(t * 8) * 3, neckX - 18, neckY + 4 - Math.sin(t * 9) * 4 * flow, neckX - 24 - flow * 6, neckY + 1 + Math.sin(t * 10) * 5);
   c.stroke();
-
   const limbs = () => {
     line(c, [0, hipY, legA[0]! / 2 + 2, hipY / 2 + legA[1]! / 2, legA[0]!, legA[1]!]); line(c, [0, hipY, legB[0]! / 2 + 2, hipY / 2 + legB[1]! / 2, legB[0]!, legB[1]!]);
     line(c, [0, hipY, neckX, neckY]);
@@ -65,6 +89,20 @@ export function drawHero(c: Ctx, x: number, y: number, face: number, pose: Pose,
     line(c, swinging ? [hx, hy, hx + 24, hy - 4] : [hx, hy, hx + 14, hy + 16]);
     if (swinging) { c.lineWidth = 4; c.globalAlpha = 0.7; c.beginPath(); c.arc(4, neckY + 4, 40, -1.2, 0.9); c.stroke(); }
   }
+}
+
+/** Draws the hero with feet at (x, y). `attackPhase` (0..1) animates the swing timeline. */
+export function drawHero(c: Ctx, x: number, y: number, face: number, pose: Pose, t: number, skin: SkinLook, scarf: string, weaponColor: string, scale = 1, attackPhase = -1): void {
+  c.save(); c.translate(x, y); c.scale(face * scale, scale); c.lineCap = 'round'; c.lineJoin = 'round';
+  renderHeroBody(c, pose, t, limbTargets(pose, t, attackPhase), skin, scarf, weaponColor);
+  c.restore();
+}
+
+/** Smooth pose transition: blends the previous pose into the new one (no snapping). */
+export function drawHeroBlend(c: Ctx, x: number, y: number, face: number, poseFrom: Pose, poseTo: Pose, mix: number, t: number, skin: SkinLook, scarf: string, weaponColor: string, scale = 1): void {
+  c.save(); c.translate(x, y); c.scale(face * scale, scale); c.lineCap = 'round'; c.lineJoin = 'round';
+  const T = mix < 1 ? mixTargets(limbTargets(poseFrom, t), limbTargets(poseTo, t), Math.max(0, Math.min(1, mix))) : limbTargets(poseTo, t);
+  renderHeroBody(c, poseTo, t, T, skin, scarf, weaponColor);
   c.restore();
 }
 const line2 = (c: Ctx, x: number, y: number, color: string) => { c.fillStyle = color; c.beginPath(); c.ellipse(x, y, 2.4, 1.4, 0.3, 0, 7); c.fill(); };
@@ -135,6 +173,7 @@ function drawSolid(c: Ctx, s: Solid, w: World): void {
   if (s.kind === 'hidden') { const near = Math.abs(w.p.x - s.x) < 130; if (!near) return; c.globalAlpha = 0.45; }
   if (s.kind === 'gate') {
     if (w.L.objective === 'lever' && w.leverOn) return;
+    if (w.L.objective === 'symbols' && w.puzzleDone) return;
     c.fillStyle = 'rgba(204,41,36,0.35)'; c.fillRect(s.x, s.y - 100, s.w, s.h + 100); c.fillStyle = '#ff5a50'; for (let y = -90; y < s.h; y += 26) c.fillRect(s.x, y, s.w, 5); return;
   }
   const shake = s.kind === 'crumble' && s.t ? Math.sin(w.time * 60) * 2 : 0;
@@ -184,6 +223,31 @@ export function render(c: Ctx, w: World, viewW: number, camX: number): void {
     c.strokeStyle = '#d6a86a'; c.lineWidth = 3; line(c, [o.x, o.y, ex, ey]); c.fillStyle = '#f8be00'; c.beginPath(); c.arc(o.x, o.y, 7, 0, 7); c.fill();
   }
   for (const s of w.L.solids) if (vis(s.x, s.w)) drawSolid(c, s, w);
+  // Seal puzzle: mural at the start shows the order; pads glow once pressed correctly.
+  if (w.L.puzzle) {
+    const pz = w.L.puzzle;
+    const glyph = (c: Ctx, k: number, x: number, y: number, col: string, s = 1) => {
+      c.strokeStyle = col; c.fillStyle = col; c.lineWidth = 2.5;
+      if (k === 0) { c.beginPath(); c.moveTo(x, y - 9 * s); c.lineTo(x + 9 * s, y + 7 * s); c.lineTo(x - 9 * s, y + 7 * s); c.closePath(); c.stroke(); }
+      else if (k === 1) { c.beginPath(); c.arc(x, y, 8 * s, 0, 7); c.stroke(); }
+      else { c.save(); c.translate(x, y); c.rotate(Math.PI / 4); c.strokeRect(-7 * s, -7 * s, 14 * s, 14 * s); c.restore(); }
+    };
+    if (vis(pz.muralX - 40, 90) && !w.puzzleDone) {
+      c.fillStyle = '#2b3044'; c.fillRect(pz.muralX - 34, FLOOR - 128, 84, 96);
+      c.strokeStyle = '#8b90a0'; c.lineWidth = 3; c.strokeRect(pz.muralX - 34, FLOOR - 128, 84, 96);
+      c.fillStyle = '#c1c6d7'; c.font = 'bold 11px sans-serif'; c.textAlign = 'center'; c.fillText(tr('SEALS'), pz.muralX + 8, FLOOR - 112);
+      pz.seq.forEach((k, i) => glyph(c, k, pz.muralX + 8, FLOOR - 90 + i * 26, '#f8be00', 0.8));
+    }
+    pz.pads.forEach((pad, k) => {
+      const on = w.puzzleTaken.includes(k);
+      const col = on ? '#8d4fff' : '#414754';
+      glow(c, pad.x, FLOOR, 34, on ? '#8d4fff' : '#25293a', on ? 0.55 : 0.15);
+      c.fillStyle = on ? '#3b2a66' : '#1a1f30'; c.fillRect(pad.x - 22, FLOOR - 8, 44, 10);
+      c.strokeStyle = col; c.lineWidth = 2.5; c.strokeRect(pad.x - 22, FLOOR - 8, 44, 10);
+      glyph(c, k, pad.x, FLOOR - 16, on ? '#d2bbff' : '#c1c6d7');
+      if (on) glyph(c, k, pad.x, FLOOR - 16, '#8d4fff', 1.25);
+    });
+  }
   for (const h of w.L.hazards) if (vis(h.x, h.w)) {
     if (h.kind === 'spike') { c.fillStyle = '#e5e7eb'; for (let x = 0; x < h.w - 5; x += 14) { c.beginPath(); c.moveTo(h.x + x, h.y + h.h); c.lineTo(h.x + x + 7, h.y); c.lineTo(h.x + x + 14, h.y + h.h); c.fill(); } }
     else if (h.kind === 'sand') { c.fillStyle = '#d9a441'; c.fillRect(h.x, h.y + 6, h.w, h.h); for (let x = 4; x < h.w; x += 18) c.fillRect(h.x + x, h.y + 2 + Math.sin(t * 3 + x) * 3, 9, 4); }
@@ -218,7 +282,7 @@ export function render(c: Ctx, w: World, viewW: number, camX: number): void {
   }
   const p = w.p;
   if (p.invuln <= 0 || Math.floor(t * 14) % 2 || w.result) {
-    drawHero(c, p.x + p.w / 2, p.y + p.h, p.face, heroPose(w), w.result ? w.p.anim - w.time : p.anim, w.skin, SCARVES[save.scarf] ?? '#de3730', w.weapon.color);
+    drawHero(c, p.x + p.w / 2, p.y + p.h, p.face, heroPose(w), w.result ? w.p.anim - w.time : p.anim, w.skin, SCARVES[save.scarf] ?? '#de3730', w.weapon.color, 1, p.attack > 0 ? Math.max(0, Math.min(1, 1 - p.attack / 0.2)) : -1);
   }
   if (p.shield > 0) { c.strokeStyle = '#67e8f9'; c.lineWidth = 3; c.beginPath(); c.arc(p.x + 11, p.y + 27, 36, 0, 7); c.stroke(); }
   for (const s of w.shots) { glow(c, s.x, s.y, s.r * 4, s.color.startsWith('#') && s.color.length === 7 ? s.color : '#ffffff', 0.7); c.fillStyle = s.color; c.shadowColor = s.color; c.shadowBlur = 10; c.beginPath(); c.arc(s.x, s.y, s.r, 0, 7); c.fill(); }
