@@ -1,4 +1,5 @@
 /** Visual-only effects: glowing sparks, rings, slashes, damage numbers, weather. Never affects gameplay. */
+import { save } from '../services/save.js';
 import type { FxEvent } from './arena.js';
 type Ctx = CanvasRenderingContext2D;
 interface P { kind: 'spark' | 'dust' | 'ring' | 'slash' | 'text' | 'ghost'; x: number; y: number; vx: number; vy: number; life: number; max: number; size: number; color: string; text?: string; dir?: number; }
@@ -23,7 +24,8 @@ export class Effects {
   clear(): void { this.list = []; this.flash = this.shake = this.freeze = 0; }
   private add(kind: P['kind'], x: number, y: number, life: number, size: number, color: string, vx = 0, vy = 0, extra: Partial<P> = {}): void {
     this.list.push({ kind, x, y, vx, vy, life, max: life, size, color, ...extra });
-    if (this.list.length > 260) this.list.splice(0, this.list.length - 260);
+    const cap = save.settings.fxq ? 260 : 120; // weaker devices keep a tighter budget
+    if (this.list.length > cap) this.list.splice(0, this.list.length - cap);
   }
   sparks(x: number, y: number, color: string, n: number, speed: number): void {
     for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = speed * (0.35 + Math.random() * 0.65); this.add('spark', x, y, 0.25 + Math.random() * 0.3, 2 + Math.random() * 2, color, Math.cos(a) * v, Math.sin(a) * v); }
@@ -86,9 +88,11 @@ export class Effects {
 
 export type Weather = 'motes' | 'embers' | 'leaves' | 'sand' | 'bubbles' | 'rain' | 'snow';
 export const WEATHER: Weather[] = ['motes', 'embers', 'leaves', 'sand', 'bubbles', 'rain', 'snow', 'embers'];
-/** Ambient particles in screen space; stateless, so nothing accumulates. */
+/** Ambient particles in screen space; stateless, so nothing accumulates.
+ *  `lowFx` (settings.fxq off) draws a reduced set for weaker devices. */
 export function weather(c: Ctx, kind: Weather, t: number, camX: number, w: number, h: number): void {
-  const n = kind === 'rain' ? 60 : 34, wrap = (v: number, m: number) => ((v % m) + m) % m;
+  const lowFx = (typeof save !== 'undefined' && !save.settings.fxq);
+  const n = (kind === 'rain' ? 60 : 34) * (lowFx ? 0.4 : 1) | 0, wrap = (v: number, m: number) => ((v % m) + m) % m;
   c.save();
   for (let i = 0; i < n; i++) {
     const seed = i * 137.5, depth = 0.4 + (i % 5) * 0.15;
