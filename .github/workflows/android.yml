@@ -28,6 +28,8 @@ jobs:
       - name: Release build check
         run: ./gradlew assembleRelease
         working-directory: android
+      - name: Prepare release APK artifact
+        run: cp android/app/build/outputs/apk/release/app-release-unsigned.apk one-last-chance-release.apk
       # Optional signed release: add the four ANDROID_* repository secrets (see README).
       - name: Signed release APK
         if: github.event_name != 'pull_request'
@@ -49,4 +51,4 @@ jobs:
         with:
           name: one-last-chance-release-apk
           path: one-last-chance-release.apk
-          if-no-files-found: ignore
+          if-no-files-found: error
