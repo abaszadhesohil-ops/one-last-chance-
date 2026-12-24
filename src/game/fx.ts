@@ -53,7 +53,8 @@ export class Effects {
       if (e.s) this.number(e.x, e.y - 70, e.s, '#f8be00');
       this.ring(e.x, e.y, '#f8be00', 130); this.sparks(e.x, e.y, '#fde047', 30, 520); this.shake = 12; this.flash = 0.5; this.freeze = Math.max(this.freeze, 0.4);
     }
-    else if (e.type === 'combo') { this.number(e.x, e.y, e.s ?? (e.n ? `${e.n} HITS` : ''), '#f8be00'); }
+    else if (e.type === 'counter') { this.number(e.x, e.y, e.s ?? 'COUNTER!', '#67f7d4'); this.ring(e.x, e.y, '#67f7d4', 40); this.shake = Math.max(this.shake, 6); }
+    else if (e.type === 'shot') { this.ring(e.x, e.y, '#ffffff', 18); }
     else if (e.type === 'ultready') { this.ring(e.x, e.y, '#f8be00', 40); }
     else if (e.type === 'ko') { this.ring(e.x, e.y, '#ffffff', 120); this.sparks(e.x, e.y, color, 40, 500); this.shake = 16; this.flash = 0.5; this.freeze = 0.2; }
   }
