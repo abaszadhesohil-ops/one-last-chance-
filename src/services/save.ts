@@ -13,11 +13,17 @@ const defaults = () => ({
   weapons: ['edge'], weapon: 'edge',
   abilities: ['shockwave'] as AbilityId[], ability: 'shockwave' as AbilityId,
   upgrades: { vitality: 0, blade: 0, dash: 0, energy: 0, magnet: 0 } as Record<UpgradeId, number>,
-  stats: { coins: 0, kills: 0, levels: 0, nohit: 0, bosses: 0, secrets: 0, airKills: 0, endlessBest: 0, waveBest: 0, challenges: 0, jumps: 0, stars: 0, arenaWins: 0, arenaLosses: 0, bestCombo: 0, ults: 0 } as Record<Stat, number>,
+  // M2 arena: kit / weapon / arena selection and unlocks, wheel economy, combat trials
+  kit: 'volt', arenaWeapon: 'sword', arena: 'training',
+  kits: ['volt', 'ember'], arenaWeapons: ['sword'], arenas: ['training', 'dark'],
+  spins: 1, spinDate: '',
+  wheelLog: [] as { what: string; date: string }[],
+  trialsWon: [] as string[],
+  stats: { coins: 0, kills: 0, levels: 0, nohit: 0, bosses: 0, secrets: 0, airKills: 0, endlessBest: 0, waveBest: 0, challenges: 0, jumps: 0, stars: 0, arenaWins: 0, arenaLosses: 0, bestCombo: 0, ults: 0, perfects: 0, counters: 0, trials: 0, spins: 0 } as Record<Stat, number>,
   claimed: [] as string[],
   challengesWon: [] as string[],
   daily: { date: '', base: {} as Record<string, number>, claimed: [] as string[] },
-  settings: { master: 0.8, music: 0.6, sfx: 0.9, shake: true, vibrate: true, buttonScale: 1, lang: '', dmg: true, fxq: true },
+  settings: { master: 0.8, music: 0.6, sfx: 0.9, shake: true, vibrate: true, buttonScale: 1, lang: '', dmg: true, fxq: true, rivalWeapon: 'sword' },
 });
 export type SaveData = ReturnType<typeof defaults>;
 
