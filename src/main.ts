@@ -1,7 +1,7 @@
 /** App shell: DOM screens (from the Stitch designs), game loop and lifecycle. */
 import { WORLDS, LEVEL_COUNT, worldOf, levelName, objectiveOf, OBJECTIVE_TEXT } from './data/worlds.js';
-import { SKINS, SCARVES, WEAPONS, UPGRADES, MAX_RANK, upgradeCost, ABILITIES, ACHIEVEMENTS, DAILY_POOL, CHALLENGES } from './data/items.js';
-import { save, persist, resetSave, totalStars, addStat } from './services/save.js';
+import { SKINS, SCARVES, WEAPONS, UPGRADES, MAX_RANK, upgradeCost, ABILITIES, ACHIEVEMENTS, DAILY_POOL, CHALLENGES, SKILL_TREE } from './data/items.js';
+import { save, persist, resetSave, totalStars, addStat, awardXP, xpForLevel, levelForXP } from './services/save.js';
 import { audio } from './services/audio.js';
 import { input } from './services/input.js';
 import { World, Run } from './game/world.js';
@@ -66,6 +66,11 @@ function dailies() {
   return list.map((d) => ({ ...d, have: Math.min(d.goal, save.stats[d.stat] - (save.daily.base[d.stat] ?? 0)), claimed: save.daily.claimed.includes(d.id) }));
 }
 const claimable = () => dailies().filter((d) => d.have >= d.goal && !d.claimed).length;
+const currentLevel = () => levelForXP(save.xp);
+const xpFraction = () => {
+  const level = currentLevel(), start = xpForLevel(level), next = xpForLevel(level + 1);
+  return Math.max(0, Math.min(1, (save.xp - start) / (next - start)));
+};
 
 /* ---------- Lucky Wheel (crypto-fair, offline economy) ---------- */
 interface WheelSeg { label: string; color: string; weight: number; grant(): string; }
@@ -182,7 +187,7 @@ const TOUR_STAGES: { name: string; diff: Diff; style: Style }[] = [
 const SCREENS: Record<string, () => string> = {
   splash: () => `<section class="splash" data-act="start"><small>${tr('ONE SHADOW · ONE SCARF · THIRTY-TWO TRIALS')}</small><h1>ONE LAST<br><em>CHANCE</em></h1>${btn('start', tr('TAP TO ENTER →'), 'gold big')}</section>`,
   loading: () => art('gameplay_hud', `<div class="bottom"><h2>${tr('LOADING…')}</h2><p>${tr('Tip: tap ▼ while running to slide under walls. Tap it standing still or mid-air to dodge.')}</p><div class="bar"><i id="load" style="width:0%"></i></div></div>`),
-  menu: () => art('main_menu', `<div class="top">${btn('go:daily', `${tr('📅 DAILY')}${claimable() ? ` <b class="badge">${claimable()}</b>` : ''}`)}${btn('go:achievements', tr('🏆 TROPHIES'))}<div class="grow"></div>${coinPill()}${btn('go:settings', '⚙', 'icon')}</div>
+  menu: () => art('main_menu', `<div class="top">${btn('go:daily', `${tr('📅 DAILY')}${claimable() ? ` <b class="badge">${claimable()}</b>` : ''}`)}${btn('go:achievements', tr('🏆 TROPHIES'))}${btn('go:profile', `${tr('PROFILE')} · ${tr('LVL {0}', currentLevel())}`, 'primary')}<div class="grow"></div>${coinPill()}${btn('go:settings', '⚙', 'icon')}</div>
     <div class="menu"><small>${tr('STAGE {0}', levelName(save.unlocked - 1))} · ${tr(WORLDS[worldOf(save.unlocked - 1)]!.name).toUpperCase()}</small><h1>ONE LAST<br><em>CHANCE</em></h1>
     ${btn(`intro:story:${save.unlocked - 1}`, tr('PLAY ▶'), 'gold big')}
     <div class="row">${btn('go:map', tr('STORY MAP'))}${btn('go:modes', tr('MODES'))}${btn('go:lan', tr('⚔ LAN ARENA'), 'primary')}</div>
@@ -219,7 +224,23 @@ const SCREENS: Record<string, () => string> = {
     <article class="card"><h3>${tr('BOSS RUSH')}</h3><p>${tr('Start from boss 1 — every kill heals')}</p>${btn('run:bossrush:0', tr('START'), 'gold')}</article>
     <article class="card"><h3>${tr('Endless')}</h3><p>${tr('Run as far as you can. Best: {0} m', save.stats.endlessBest)}</p>${btn('run:endless:0', tr('START'), 'gold')}</article>
     <article class="card"><h3>${tr('Survival')}</h3><p>${tr('Hold the arena. Best wave: {0}', save.stats.waveBest)}</p>${btn('run:survival:0', tr('START'), 'gold')}</article>
+    <article class="card"><h3>${tr('ZOMBIE MODE')}</h3><p>${tr('Endless undead waves. Build your score and survive.')}</p>${btn('run:zombie:0', tr('START'), 'gold')}</article>
+    <article class="card"><h3>${tr('CLASSIC BATTLE')}</h3><p>${tr('A clean best-of-three duel with the original fighters.')}</p>${btn('classic:start', tr('FIGHT ⚔'), 'gold')}</article>
+    <article class="card"><h3>${tr('TRAINING MODE')}</h3><p>${tr('Practice every move against a harmless, resetting dummy.')}</p>${btn('go:training', tr('TRAIN'), 'primary')}</article>
     <article class="card"><h3>${tr('Challenge')}</h3><p>${tr('{0}/{1} won', save.challengesWon.length, CHALLENGES.length)}</p>${btn('go:challenges', tr('VIEW'), 'primary')}</article></div>`),
+  training: () => page('TRAINING MODE', `<article class="card on"><h3>${tr('A safe place to learn the full moveset')}</h3><p>${tr('The dummy never attacks and resets when knocked out. Practice punch, kick, heavy, grab, block, dash, jump, special and ultimate without a timer or score pressure.')}</p><p class="padhelp">${tr('Keyboard: J punch · K kick · L heavy · G grab · B block · S dash · C special · U ultimate · Space jump')}</p>${btn('training:start', tr('ENTER TRAINING'), 'gold big')}</article>`, 'modes'),
+  profile: () => {
+    const level = currentLevel(), next = xpForLevel(level + 1);
+    return page('PLAYER PROFILE', `<div class="profile-hero card on"><small>${tr('PLAYER LEVEL')}</small><h1><em class="gold-text">${level}</em></h1><p class="mono">${tr('{0} / {1} XP', save.xp, next)}</p>${bar(xpFraction())}<p>${tr('Earn XP by finishing runs and winning arena matches. One skill point per level.')}</p><div class="row">${btn('go:skills', `${tr('SKILL TREE')} · ${tr('SKILL POINTS: {0}', save.skillPoints)}`, 'gold big')}${btn('go:achievements', tr('ACHIEVEMENTS'))}</div></div>
+      <div class="grid"><article class="card"><h3>${tr('CAMPAIGN')}</h3><p>${tr('STAGE {0}', levelName(save.unlocked - 1))} · ${tr('{0} / 96 stars', totalStars())}</p></article>
+      <article class="card"><h3>${tr('ARENA RECORD')}</h3><p>${tr('{0} wins · {1} losses', save.stats.arenaWins, save.stats.arenaLosses)}</p></article>
+      <article class="card"><h3>${tr('COMBAT')}</h3><p>${tr('{0} enemies defeated · best combo ×{1}', save.stats.kills, save.stats.bestCombo)}</p></article>
+      <article class="card"><h3>${tr('COLLECTION')}</h3><p>${tr('{0} / {1} skins unlocked', save.skins.length, SKINS.length)}</p></article></div>`, 'menu', coinPill());
+  },
+  skills: () => page('SKILL TREE', `<p>${tr('Skill points: {0}', save.skillPoints)}</p><div class="skill-tree">${SKILL_TREE.map((node) => {
+    const owned = save.skills.includes(node.id), ready = node.requires.every((id) => save.skills.includes(id));
+    return `<article class="card ${owned ? 'on' : ''}"><small>${tr(owned ? 'UNLOCKED' : ready ? 'AVAILABLE' : 'PREREQUISITE REQUIRED')}</small><h3>${tr(node.name)}</h3><p>${tr(node.desc)}</p>${node.requires.length ? `<small>${tr('Requires: {0}', node.requires.map((id) => tr(SKILL_TREE.find((n) => n.id === id)!.name)).join(', '))}</small>` : ''}${owned ? btn('noop', tr('✓ UNLOCKED'), 'ok', true) : btn('skill:' + node.id, `${tr('UNLOCK')} · ✦ ${node.cost}`, ready && save.skillPoints >= node.cost ? 'gold' : '', !ready || save.skillPoints < node.cost)}</article>`;
+  }).join('')}</div>`, 'profile'),
   arena: () => {
     const opts = (vals: readonly string[], cur: string, act: string) => vals.map((v) => btn(`${act}:${v}`, tr(v.toUpperCase()), v === cur ? 'primary' : '')).join('');
     return page('ARENA 1V1', `<h3>${tr('DIFFICULTY')}</h3><div class="row">${opts(DIFFS, ag.diff, 'arena:diff')}</div>
@@ -231,17 +252,18 @@ const SCREENS: Record<string, () => string> = {
   arenapause: () => `<section class="overlay"><div class="modal"><h2>${tr('PAUSED')}</h2>${btn('arena:resume', tr('▶ RESUME'), 'gold big')}${btn('arena:quit', tr('⌂ MAIN MENU'))}</div></section>`,
   arenaend: () => {
     const r = arenaResult!;
-    return `<section class="result"><small>${tr('ARENA 1V1')} · ${tr(r.diff.toUpperCase())} · ${tr(ag.style.toUpperCase())}</small>
+    return `<section class="result"><small>${tr(ag.mode === 'classic' ? 'CLASSIC BATTLE' : 'ARENA 1V1')} · ${tr(r.diff.toUpperCase())} · ${tr(ag.style.toUpperCase())}</small>
       <h1><em class="${r.won ? 'gold-text' : ''}">${tr(r.won ? 'VICTORY!' : 'DEFEAT')}</em></h1>
       <p>${tr('Rounds')} <b><bdi dir=ltr>${r.wins} – ${r.losses}</bdi></b></p>
       <p>${tr('Best combo')} <b><bdi dir=ltr>×${r.bestCombo}</bdi></b></p>
       <p>${tr('Coins collected')} <b>+${r.coins}</b></p>
+      <p>${tr('XP earned')} <b>+${r.xp}</b></p>${r.levels ? `<p class="gold-text">${tr('LEVEL UP! +{0} skill point(s)', r.levels)}</p>` : ''}
       <div class="row">${btn('arena:rematch', tr('↻ REMATCH'), 'gold big')}${btn('go:arena', tr('CHANGE RIVAL'))}${btn('arena:quit', tr('⌂ HOME'))}</div></section>`;
   },
   challenges: () => page('CHALLENGE MODE', `<div class="grid">${CHALLENGES.map((c) => `<article class="card"><h3>${tr(c.name)}</h3><p>${tr(c.desc)}. ${tr('First win: ◉ {0}', c.reward)}</p>${btn(`run:challenge:${c.level}:${c.id}`, save.challengesWon.includes(c.id) ? tr('✓ REPLAY') : tr('START'), 'gold')}</article>`).join('')}</div>`, 'modes'),
   heroes: () => page('CHARACTER SELECT', `<div class="grid">${SKINS.map((s) => {
     const owned = save.skins.includes(s.id);
-    return `<article class="card ${save.skin === s.id ? 'on' : ''}">${heroCanvas(s.id)}<h3>${tr(s.name)}</h3><p>${tr(s.perk)}</p>${save.skin === s.id ? btn('noop', tr('✓ SELECTED'), 'ok', true) : owned ? btn('equip:skin:' + s.id, tr('SELECT'), 'primary') : btn('go:skins', tr('🔒 IN SHOP'))}</article>`;
+    return `<article class="card ${save.skin === s.id ? 'on' : ''}">${heroCanvas(s.id)}<h3>${tr(s.name)}</h3><p>${tr(s.perk)}</p><span class="skin-motif" style="--accent:${s.accent ?? s.outline}">${tr('UNIQUE FIGHTER STYLE')}</span>${save.skin === s.id ? btn('noop', tr('✓ SELECTED'), 'ok', true) : owned ? btn('equip:skin:' + s.id, tr('SELECT'), 'primary') : btn('go:skins', tr('🔒 IN SHOP'))}</article>`;
   }).join('')}</div>`),
   custom: () => page('CHARACTER LOADOUT', `<div class="loadout"><div class="stage">${heroCanvas(save.skin)}</div><div>
     <h3>${tr('Scarf dye')}</h3><div class="row">${Object.entries(SCARVES).map(([id, col]) => `<button class="swatch ${save.scarf === id ? 'on' : ''}" style="background:${col}" data-act="equip:scarf:${id}" aria-label="${id}"></button>`).join('')}</div>
@@ -263,7 +285,7 @@ const SCREENS: Record<string, () => string> = {
     const s = save.settings;
     const slider = (k: string, n: string, v: number, min = 0, max = 1) => `<label>${tr(n)}<input type="range" dir="ltr" min="${min}" max="${max}" step="0.05" value="${v}" data-set="${k}"></label>`;
     const toggle = (k: 'shake' | 'vibrate' | 'dmg' | 'fxq', n: string) => `<label>${tr(n)}${btn('toggle:' + k, s[k] ? tr('ON') : tr('OFF'), s[k] ? 'primary' : '')}</label>`;
-    return page('SETTINGS', `<div class="settings">${slider('master', 'Master volume', s.master)}${slider('music', 'Music', s.music)}${slider('sfx', 'Effects', s.sfx)}${slider('buttonScale', 'Touch button size', s.buttonScale, 0.8, 1.3)}${toggle('shake', 'Screen shake')}${toggle('vibrate', 'Vibration')}${toggle('dmg', 'Damage numbers')}${toggle('fxq', 'Full effects')}
+    return page('SETTINGS', `<div class="settings">${slider('master', 'Master volume', s.master)}${slider('music', 'Music', s.music)}${slider('sfx', 'Effects', s.sfx)}${slider('buttonScale', 'Touch button size', s.buttonScale, 0.8, 1.3)}${slider('touchSensitivity', 'Joystick sensitivity', s.touchSensitivity, 0.6, 1.6)}<label>${tr('Control layout')}<span class="row">${btn('layout:classic', tr('CLASSIC'), s.touchLayout === 'classic' ? 'primary' : '')}${btn('layout:compact', tr('COMPACT'), s.touchLayout === 'compact' ? 'primary' : '')}</span></label>${toggle('shake', 'Screen shake')}${toggle('vibrate', 'Vibration')}${toggle('dmg', 'Damage numbers')}${toggle('fxq', 'Full effects')}
       <label>${tr('Language')}<span class="row">${btn('lang:fa', 'فارسی', isFa() ? 'primary' : '')}${btn('lang:en', 'English', isFa() ? '' : 'primary')}</span></label><p>${tr('Keyboard: A/D or arrows move · Space jump · S slide/dash · J punch · K kick · L heavy · B block · G grab · C special · U ultimate · E use · Esc pause')}</p>${btn('go:privacy', tr('PRIVACY'))}${btn('reset', tr('RESET ALL PROGRESS'), 'danger')}</div>`, settingsFrom);
   },
   privacy: () => page('PRIVACY', `<div class="settings">${[1, 2, 3, 4].map((i) => `<p>${tr('privacy.' + i) === 'privacy.' + i ? PRIVACY_EN[i - 1] : tr('privacy.' + i)}</p>`).join('')}</div>`, 'settings'),
@@ -315,12 +337,12 @@ const SCREENS: Record<string, () => string> = {
   },
   tourend: () => {
     const r = arenaResult!, won = r.won, stage = (tour?.stage ?? 0) + 1;
-    if (!won) { tour = null; return `<section class="result"><h1><em>${tr('Eliminated')}</em></h1><p>${tr('Tournament — Stage {0} of 3', stage)}</p><div class="row">${btn('tour:quit', tr('⌂ MAIN MENU'))}</div></section>`; }
+    if (!won) { tour = null; return `<section class="result"><h1><em>${tr('Eliminated')}</em></h1><p>${tr('Tournament — Stage {0} of 3', stage)}</p><p>${tr('XP earned')} <b>+${r.xp}</b></p><div class="row">${btn('tour:quit', tr('⌂ MAIN MENU'))}</div></section>`; }
     if (stage >= TOUR_STAGES.length) {
       save.coins += 1000; addStat('tourney'); persist(); tour = null;
-      return `<section class="result"><small>${tr('TOURNAMENT')}</small><h1><em class="gold-text">${tr('CHAMPION!')}</em></h1><p>${tr('COLLECT YOUR PRIZE')} <b>+◉1000</b></p><div class="row">${btn('arena:quit', tr('⌂ HOME'))}</div></section>`;
+      return `<section class="result"><small>${tr('TOURNAMENT')}</small><h1><em class="gold-text">${tr('CHAMPION!')}</em></h1><p>${tr('COLLECT YOUR PRIZE')} <b>+◉1000</b></p><p>${tr('XP earned')} <b>+${r.xp}</b></p><div class="row">${btn('arena:quit', tr('⌂ HOME'))}</div></section>`;
     }
-    return `<section class="result"><small>${tr('TOURNAMENT')}</small><h1><em class="gold-text">${tr('VICTORY!')}</em></h1><p>${tr('Tournament — Stage {0} of 3', stage)}</p><div class="row">${btn('tour:next', tr('NEXT STAGE →'), 'gold big')}${btn('tour:quit', tr('⌂ HOME'))}</div></section>`;
+    return `<section class="result"><small>${tr('TOURNAMENT')}</small><h1><em class="gold-text">${tr('VICTORY!')}</em></h1><p>${tr('Tournament — Stage {0} of 3', stage)}</p><p>${tr('XP earned')} <b>+${r.xp}</b></p><div class="row">${btn('tour:next', tr('NEXT STAGE →'), 'gold big')}${btn('tour:quit', tr('⌂ HOME'))}</div></section>`;
   },
   bossintro: () => {
     const b = WORLDS[worldOf(world!.run.level)]!.boss;
@@ -330,7 +352,7 @@ const SCREENS: Record<string, () => string> = {
   victory: () => {
     const r = world!.result!, n = world!.run.level, story = world!.run.mode === 'story', m = world!.run.mode;
     return art('victory_screen', `<div class="result"><small>${tr('{0} CLEARED', runTitle())}</small><h1><em class="gold-text">${tr('VICTORY!')}</em></h1>${story ? `<div class="bigstars">${'★'.repeat(r.stars)}<span>${'★'.repeat(3 - r.stars)}</span></div>` : ''}
-      <p>${tr('Clear time')} <b>${fmt(r.time)}</b></p><p>${tr('Coins collected')} <b>+${r.coins}</b></p><p>${tr('Bonus')} <b>+${r.bonus}</b></p>
+      <p>${tr('Clear time')} <b>${fmt(r.time)}</b></p><p>${tr('Coins collected')} <b>+${r.coins}</b></p><p>${tr('Bonus')} <b>+${r.bonus}</b></p><p>${tr('XP earned')} <b>+${r.xp}</b></p>${r.levels ? `<p class="gold-text">${tr('LEVEL UP! +{0} skill point(s)', r.levels)}</p>` : ''}
       ${m === 'bossrush' ? `<p>${tr('BOSS {0} / 8', r.score)}</p>` : ''}
       ${story && n === LEVEL_COUNT - 1 ? `<p><b>${tr('ZERO PRIME has fallen. Campaign complete!')}</b></p>` : ''}
       ${story && n < LEVEL_COUNT - 1 ? btn('intro:story:' + (n + 1), tr('NEXT STAGE →'), 'gold big') : ''}<div class="row">${btn('restart', tr('↻ REPLAY'))}${btn('quit', tr('⌂ HOME'))}</div></div>`, 'right');
@@ -338,7 +360,8 @@ const SCREENS: Record<string, () => string> = {
   gameover: () => {
     const r = world!.result!, m = world!.run.mode;
     return art('game_over_screen', `<div class="result"><small>${runTitle()}${m === 'story' || m === 'challenge' ? ` · ${tr('{0}% REACHED', r.progress)}` : ''}</small><h1><em>${tr('GAME OVER')}</em></h1><p>${reasonText(r.reason)}</p>
-      ${m === 'endless' ? `<p>${tr('Distance')} <b>${tr('{0} m', r.score)}</b> · ${tr('Best')} <b>${tr('{0} m', save.stats.endlessBest)}</b></p>` : ''}${m === 'survival' ? `<p>${tr('Wave')} <b>${r.score}</b> · ${tr('Best')} <b>${save.stats.waveBest}</b></p>` : ''}${m === 'bossrush' ? `<p>${tr('BOSS {0} / 8', r.score)}</p>` : ''}
+      ${m === 'endless' ? `<p>${tr('Distance')} <b>${tr('{0} m', r.score)}</b> · ${tr('Best')} <b>${tr('{0} m', save.stats.endlessBest)}</b></p>` : ''}${m === 'survival' || m === 'zombie' ? `<p>${tr('Wave')} <b>${r.score}</b> · ${tr('Best')} <b>${save.stats.waveBest}</b></p>` : ''}${m === 'bossrush' ? `<p>${tr('BOSS {0} / 8', r.score)}</p>` : ''}
+      <p>${tr('XP earned')} <b>+${r.xp}</b></p>${r.levels ? `<p class="gold-text">${tr('LEVEL UP! +{0} skill point(s)', r.levels)}</p>` : ''}
       <p>${tr('Coins salvaged')} <b>+${r.coins}</b></p>${btn('restart', tr('↻ RETRY'), 'gold big')}<div class="row">${btn('go:upgrades', tr('UPGRADE'))}${btn('quit', tr('⌂ HOME'))}</div></div>`, 'right');
   },
 };
@@ -349,11 +372,11 @@ function reasonText(s: string): string {
   return boss ? tr('{0} defeated', tr(boss[1]!)) : tr(s);
 }
 const fmt = (t: number) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${(t % 60).toFixed(2).padStart(5, '0')}`;
-const runTitle = () => { const r = world!.run; return r.mode === 'story' ? tr('STAGE {0}', levelName(r.level)) : r.mode === 'challenge' ? tr(world!.challenge!.name).toUpperCase() : tr(r.mode.toUpperCase()); };
+const runTitle = () => { const r = world!.run; return r.mode === 'story' ? tr('STAGE {0}', levelName(r.level)) : r.mode === 'challenge' ? tr(world!.challenge!.name).toUpperCase() : r.mode === 'zombie' ? tr('ZOMBIE MODE') : tr(r.mode.toUpperCase()); };
 function objectiveLine(): string {
   const w = world!;
   if (w.run.mode === 'endless') return tr('{0} m', w.score);
-  if (w.run.mode === 'survival') return tr('Wave {0} · {1} left', w.wave, w.enemies.length);
+  if (w.run.mode === 'survival' || w.run.mode === 'zombie') return tr('Wave {0} · {1} left', w.wave, w.enemies.length);
   if (w.run.mode === 'bossrush') return tr('BOSS {0} / 8', w.bossIndex + 1);
   if (w.challenge) return `${tr(w.challenge.desc)} · ${tr('{0}s', Math.max(0, w.challenge.time - w.time).toFixed(0))}${w.challenge.rule === 'coins' ? ` · <bdi dir=ltr>${w.coins}/30</bdi>` : ''}`;
   const o = w.L.objective;
@@ -454,16 +477,22 @@ function act(a: string): void {
       else if (x === 'next') { tour = { stage: (tour?.stage ?? 0) + 1 }; show('tour'); }
       else if (x === 'fight') {
         const st = TOUR_STAGES[tour?.stage ?? 0]!;
-        audio.unlock(); arenaResult = null; ag.start(st.diff, st.style); show('');
+        audio.unlock(); arenaResult = null; ag.start(st.diff, st.style, 'tournament'); show('');
       } else if (x === 'quit') { tour = null; quitArena(); }
       return;
     case 'arena':
-      if (x === 'start' || x === 'rematch') { audio.unlock(); arenaResult = null; ag.start(ag.diff, ag.style); show(''); }
+      if (x === 'start' || x === 'rematch') { audio.unlock(); arenaResult = null; ag.start(ag.diff, ag.style, x === 'rematch' ? ag.mode : 'ranked'); show(''); }
       else if (x === 'diff') { ag.diff = y as Diff; persist(); show('arena'); }
       else if (x === 'style') { ag.style = y as Style; persist(); show('arena'); }
       else if (x === 'resume') { input.clear(); show(''); }
       else if (x === 'quit') quitArena();
       else show('arena');
+      return;
+    case 'classic':
+      if (x === 'start') { audio.unlock(); tour = null; arenaResult = null; ag.start('normal', 'rusher', 'classic'); show(''); }
+      return;
+    case 'training':
+      if (x === 'start') { audio.unlock(); tour = null; arenaResult = null; ag.start('easy', 'tank', 'training'); show(''); }
       return;
     case 'go':
       if (current === 'lan') { duel.leave(); duel.message = ''; }
@@ -490,9 +519,15 @@ function act(a: string): void {
       if (r >= MAX_RANK || save.coins < cost) return;
       save.coins -= cost; save.upgrades[u.id] = r + 1; audio.play('coin'); break;
     }
+    case 'skill': {
+      const node = SKILL_TREE.find((item) => item.id === x);
+      if (!node || save.skills.includes(node.id) || save.skillPoints < node.cost || !node.requires.every((id) => save.skills.includes(id))) return;
+      save.skillPoints -= node.cost; save.skills.push(node.id); audio.play('win'); break;
+    }
     case 'claim': { const k = ACHIEVEMENTS.find((q) => q.id === x)!; if (save.claimed.includes(x) || save.stats[k.stat] < k.goal) return; save.claimed.push(x); save.coins += k.reward; audio.play('win'); break; }
     case 'daily': { const d = dailies().find((q) => q.id === x)!; if (d.claimed || d.have < d.goal) return; save.daily.claimed.push(x); save.coins += d.reward; audio.play('win'); break; }
     case 'toggle': save.settings[x as 'shake' | 'vibrate' | 'dmg' | 'fxq'] = !save.settings[x as 'shake' | 'vibrate' | 'dmg' | 'fxq']; break;
+    case 'layout': save.settings.touchLayout = x === 'compact' ? 'compact' : 'classic'; applyTouchLayout(); break;
     case 'mute': save.settings[x as 'music' | 'sfx'] = save.settings[x as 'music' | 'sfx'] ? 0 : 0.7; break;
     case 'reset': { // two taps: native confirm() is blocked in some web views
       const el = screenEl.querySelector<HTMLElement>('[data-act="reset"]')!;
@@ -506,6 +541,7 @@ function act(a: string): void {
 
 /* ---------- HUD, sizing, loop ---------- */
 const applyScale = () => document.documentElement.style.setProperty('--btn', String(save.settings.buttonScale));
+const applyTouchLayout = () => document.documentElement.classList.toggle('compact-controls', save.settings.touchLayout === 'compact');
 function updateHud(): void {
   const w = world!, p = w.p;
   const set = (id: string, v: string) => { const el = $(id); if (el.innerHTML !== v) el.innerHTML = v; };
@@ -585,6 +621,7 @@ document.addEventListener('input', (e) => {
   const el = e.target as HTMLInputElement, k = el.dataset['set'];
   if (!k) return;
   (save.settings as unknown as Record<string, number>)[k] = +el.value; applyScale(); persist();
+  if (k === 'touchSensitivity') input.sensitivity = save.settings.touchSensitivity;
 });
 $('pausebtn').addEventListener('click', () => { if (current === 'duel') show('duelpause'); else if (ag.playing && current === '' && !arenaResult) show('arenapause'); else pause(); });
 input.attach($('touch'));
@@ -598,7 +635,7 @@ type CapApp = { addListener(n: string, f: () => void): void; exitApp(): void };
 const capApp = (window as unknown as { Capacitor?: { Plugins?: { App?: CapApp } } }).Capacitor?.Plugins?.App;
 capApp?.addListener('backButton', () => { if (!back()) capApp.exitApp(); });
 
-applyScale(); resize(); $('usebtn').textContent = tr('USE'); show(save.settings.lang ? 'splash' : 'language'); requestAnimationFrame(frame);
+applyScale(); applyTouchLayout(); input.sensitivity = save.settings.touchSensitivity; resize(); $('usebtn').textContent = tr('USE'); show(save.settings.lang ? 'splash' : 'language'); requestAnimationFrame(frame);
 
 /** Test hook used by tests/e2e.mjs. */
 (window as unknown as { __olc: unknown }).__olc = { get world() { return world; }, get save() { return save; }, get screen() { return current; }, duel, arena: ag, audio, input, act };

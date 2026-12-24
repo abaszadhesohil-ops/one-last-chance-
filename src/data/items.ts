@@ -1,10 +1,27 @@
-export interface Skin { id: string; name: string; price: number; body: string; outline: string; eye: string; perk: string; }
+export type SkinMotif = 'crest' | 'visor' | 'halo' | 'horns' | 'circuit' | 'armor' | 'flame' | 'wings' | 'rune' | 'star';
+export interface SkinStats { speed?: number; damage?: number; maxHp?: number; energy?: number; jump?: number; iceproof?: boolean; }
+export interface Skin { id: string; name: string; price: number; body: string; outline: string; eye: string; perk: string; accent?: string; motif?: SkinMotif; stats?: SkinStats; }
 export const SKINS: Skin[] = [
-  { id: 'classic', name: 'Crimson Classic', price: 0, body: '#05060a', outline: '#4f8eff', eye: '#ffffff', perk: 'The original hero' },
-  { id: 'ronin', name: 'Neon Ronin', price: 1200, body: '#0b0620', outline: '#e879f9', eye: '#f0abfc', perk: '+10% move speed' },
-  { id: 'frost', name: 'Frost Phantom', price: 1800, body: '#0c2740', outline: '#bae6fd', eye: '#a5f3fc', perk: 'No sliding on ice' },
-  { id: 'ember', name: 'Ember Knight', price: 2400, body: '#2a0a05', outline: '#fb923c', eye: '#fde047', perk: '+20% attack damage' },
-  { id: 'void', name: 'Void Walker', price: 3500, body: '#14052e', outline: '#8d4fff', eye: '#c4b5fd', perk: '+1 heart' },
+  { id: 'classic', name: 'Crimson Classic', price: 0, body: '#05060a', outline: '#4f8eff', eye: '#ffffff', perk: 'The original hero', accent: '#de3730', motif: 'crest' },
+  { id: 'ronin', name: 'Neon Ronin', price: 1200, body: '#0b0620', outline: '#e879f9', eye: '#f0abfc', perk: '+10% move speed', accent: '#f0abfc', motif: 'visor', stats: { speed: 0.1 } },
+  { id: 'frost', name: 'Frost Phantom', price: 1800, body: '#0c2740', outline: '#bae6fd', eye: '#a5f3fc', perk: 'No sliding on ice', accent: '#e0f2fe', motif: 'halo', stats: { iceproof: true } },
+  { id: 'ember', name: 'Ember Knight', price: 2400, body: '#2a0a05', outline: '#fb923c', eye: '#fde047', perk: '+20% attack damage', accent: '#fde047', motif: 'flame', stats: { damage: 0.2 } },
+  { id: 'void', name: 'Void Walker', price: 3500, body: '#14052e', outline: '#8d4fff', eye: '#c4b5fd', perk: '+1 heart', accent: '#d8b4fe', motif: 'horns', stats: { maxHp: 1 } },
+  { id: 'verdant', name: 'Verdant Warden', price: 900, body: '#06231c', outline: '#34d399', eye: '#a7f3d0', perk: '+8% special charge', accent: '#a7f3d0', motif: 'wings', stats: { energy: 0.08 } },
+  { id: 'solar', name: 'Solar Sentinel', price: 1400, body: '#302004', outline: '#facc15', eye: '#fff7ae', perk: '+6% jump height', accent: '#fff7ae', motif: 'star', stats: { jump: 0.06 } },
+  { id: 'azure', name: 'Azure Striker', price: 1600, body: '#071b36', outline: '#38bdf8', eye: '#cffafe', perk: '+8% move speed', accent: '#bae6fd', motif: 'circuit', stats: { speed: 0.08 } },
+  { id: 'cinder', name: 'Cinder Revenant', price: 1900, body: '#260b12', outline: '#fb7185', eye: '#fecdd3', perk: '+10% attack damage', accent: '#fda4af', motif: 'flame', stats: { damage: 0.1 } },
+  { id: 'iron', name: 'Iron Vanguard', price: 2200, body: '#171b28', outline: '#94a3b8', eye: '#e2e8f0', perk: '+1 heart', accent: '#cbd5e1', motif: 'armor', stats: { maxHp: 1 } },
+  { id: 'prism', name: 'Prism Oracle', price: 2500, body: '#211337', outline: '#c084fc', eye: '#f5d0fe', perk: '+12% special charge', accent: '#67e8f9', motif: 'rune', stats: { energy: 0.12 } },
+  { id: 'storm', name: 'Storm Herald', price: 2800, body: '#101e35', outline: '#60a5fa', eye: '#bfdbfe', perk: '+8% jump height', accent: '#f8fafc', motif: 'halo', stats: { jump: 0.08 } },
+  { id: 'lunar', name: 'Lunar Ronin', price: 3100, body: '#16152d', outline: '#a5b4fc', eye: '#e0e7ff', perk: '+6% move speed', accent: '#e0e7ff', motif: 'visor', stats: { speed: 0.06 } },
+  { id: 'monarch', name: 'Crimson Monarch', price: 3400, body: '#290710', outline: '#f43f5e', eye: '#fda4af', perk: '+12% attack damage', accent: '#fbbf24', motif: 'crest', stats: { damage: 0.12 } },
+  { id: 'jade', name: 'Jade Phantom', price: 3700, body: '#05251d', outline: '#2dd4bf', eye: '#99f6e4', perk: '+10% special charge', accent: '#ccfbf1', motif: 'wings', stats: { energy: 0.1 } },
+  { id: 'aether', name: 'Aether Knight', price: 4000, body: '#10203a', outline: '#93c5fd', eye: '#dbeafe', perk: '+5% move speed', accent: '#f0abfc', motif: 'armor', stats: { speed: 0.05 } },
+  { id: 'titan', name: 'Titan Breaker', price: 4300, body: '#24190a', outline: '#f59e0b', eye: '#fde68a', perk: '+1 heart', accent: '#fef3c7', motif: 'horns', stats: { maxHp: 1 } },
+  { id: 'coral', name: 'Coral Revenant', price: 4600, body: '#2a0e18', outline: '#fb7185', eye: '#ffe4e6', perk: '+8% attack damage', accent: '#fdba74', motif: 'rune', stats: { damage: 0.08 } },
+  { id: 'arcane', name: 'Arcane Duelist', price: 4900, body: '#170d30', outline: '#a78bfa', eye: '#ede9fe', perk: '+15% special charge', accent: '#f0abfc', motif: 'circuit', stats: { energy: 0.15 } },
+  { id: 'dusk', name: 'Dusk Ranger', price: 5200, body: '#202018', outline: '#bef264', eye: '#ecfccb', perk: '+5% jump height', accent: '#fef08a', motif: 'star', stats: { jump: 0.05 } },
 ];
 export const SCARVES: Record<string, string> = { crimson: '#de3730', cobalt: '#0071f4', violet: '#8d4fff', solar: '#f8be00' };
 export interface Weapon { id: string; name: string; price: number; dmg: number; range: number; cool: number; color: string; ranged?: boolean; }
@@ -30,6 +47,14 @@ export const ABILITIES: { id: AbilityId; name: string; desc: string; price: numb
   { id: 'shockwave', name: 'Shockwave', desc: 'Damage everything nearby', price: 0 },
   { id: 'blades', name: 'Blade Storm', desc: 'Throw a fan of blades', price: 1400 },
   { id: 'shield', name: 'Aegis', desc: '5 seconds of invulnerability', price: 2000 },
+];
+export type SkillId = 'momentum' | 'heartline' | 'serration' | 'resonance';
+export interface SkillNode { id: SkillId; name: string; desc: string; cost: number; requires: SkillId[]; }
+export const SKILL_TREE: SkillNode[] = [
+  { id: 'momentum', name: 'Momentum Circuit', desc: '+8% movement speed', cost: 1, requires: [] },
+  { id: 'heartline', name: 'Heartline Core', desc: '+1 maximum heart', cost: 1, requires: ['momentum'] },
+  { id: 'serration', name: 'Serrated Rhythm', desc: '+10% attack damage', cost: 2, requires: ['heartline'] },
+  { id: 'resonance', name: 'Resonance Loop', desc: '+20% special charge rate', cost: 2, requires: ['momentum'] },
 ];
 export type Stat = 'coins' | 'kills' | 'levels' | 'nohit' | 'bosses' | 'secrets' | 'airKills' | 'endlessBest' | 'waveBest' | 'challenges' | 'jumps' | 'stars' | 'arenaWins' | 'arenaLosses' | 'bestCombo' | 'ults' | 'perfects' | 'counters' | 'trials' | 'spins' | 'tourney' | 'bossrush';
 export interface Achievement { id: string; name: string; desc: string; stat: Stat; goal: number; reward: number; }

@@ -69,6 +69,13 @@ button.card{cursor:pointer}button.card:disabled{opacity:.45}.stars{color:var(--g
 .pad button{width:calc(68px*var(--btn));height:calc(68px*var(--btn));border-radius:50%;border:2px solid #aec6ff88;background:#161b2b66;color:#fff;font:800 calc(22px*var(--btn)) var(--display);touch-action:none}
 .pad button:active{background:#0066dbcc}
 .pad.left{left:max(16px,env(safe-area-inset-left));display:flex;gap:14px}
+.pad.left.virtual-stick{width:140px;height:140px;display:block;touch-action:none}
+.stick-ring{position:absolute;inset:8px;border-radius:50%;border:2px solid #aec6ff77;background:radial-gradient(circle at 35% 30%,#4f8eff22,#080d1d77 72%);box-shadow:inset 0 0 18px #4f8eff22;pointer-events:none}
+.stick-knob{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px;border-radius:50%;background:linear-gradient(145deg,#41506b,#111a2e);border:2px solid #aec6ffbb;box-shadow:0 4px 12px #0009;transition:transform .045s linear}
+.pad.left.virtual-stick .stick-direction{position:absolute;width:42px;height:42px;border-radius:50%;font-size:16px;background:#161b2bcc}
+.pad.left.virtual-stick .stick-direction.left{left:0;top:50%;transform:translateY(-50%)}
+.pad.left.virtual-stick .stick-direction.right{right:0;top:50%;transform:translateY(-50%)}
+.pad.left.virtual-stick .stick-direction:active{background:#0066dbcc}
 .pad.right{right:max(16px,env(safe-area-inset-right));display:grid;grid-template-columns:repeat(3,auto);gap:8px;align-items:end;justify-items:center}
 .pad .small{width:calc(54px*var(--btn));height:calc(54px*var(--btn));font-size:calc(16px*var(--btn))}
 .pad .atk{border-color:#ff6b61}.pad .jmp{background:#0066db99}.pad .ready{box-shadow:0 0 18px var(--violet);border-color:#d2bbff;background:#6001d1cc}
@@ -83,7 +90,15 @@ button.card{cursor:pointer}button.card:disabled{opacity:.45}.stars{color:var(--g
 .pad.duelgrid .small.ready{box-shadow:0 0 18px var(--violet);border-color:#d2bbff;background:#6001d1cc}
 @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
 .padhelp{font-size:12px;color:var(--dim);margin:8px 0}
-@media(max-height:420px){.pad button,.pad.duelgrid button{width:calc(56px*var(--btn));height:calc(56px*var(--btn))}.pad .small,.pad.duelgrid .small{width:calc(46px*var(--btn));height:calc(46px*var(--btn))}.menu .btn.big{min-height:44px}#wheelcv{max-height:36vh}}
+.profile-hero{max-width:580px;margin:8px auto 16px;text-align:center;align-items:center;padding:18px}
+.profile-hero .bar{width:min(420px,100%);height:12px}
+.profile-hero .row{justify-content:center}
+.skill-tree{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:10px}
+.skin-motif{color:var(--accent);font:700 11px var(--display);letter-spacing:.08em;text-transform:uppercase}
+.compact-controls .pad.left.virtual-stick{transform:scale(.84);transform-origin:bottom left}
+.compact-controls .pad.right{transform:scale(.88);transform-origin:bottom right}
+.compact-controls .pad.duelgrid{transform:scale(.88);transform-origin:bottom right}
+@media(max-height:420px){.pad button,.pad.duelgrid button{width:calc(56px*var(--btn));height:calc(56px*var(--btn))}.pad .small,.pad.duelgrid .small{width:calc(46px*var(--btn));height:calc(46px*var(--btn))}.pad.left.virtual-stick{width:116px;height:116px}.pad.left.virtual-stick .stick-direction{width:36px;height:36px}.stick-knob{width:42px;height:42px;margin:-21px}.menu .btn.big{min-height:44px}#wheelcv{max-height:36vh}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 #hud.duel .hudtop>div:first-child,#hud.duel .mid,#hud.duel #coins,#hud.duel #bossbar,#hud.duel #msg,#hud.duel #usebtn{visibility:hidden}
 #hud.duel .hudtop{position:absolute;top:52px;bottom:auto;left:50%;transform:translateX(-50%);padding:0}#hud.duel .hudtop>div{min-width:0}

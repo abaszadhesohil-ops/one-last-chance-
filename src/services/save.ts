@@ -1,10 +1,13 @@
 /** Versioned local save with safe fallback for missing or corrupted data. */
 import type { Stat, UpgradeId, AbilityId } from '../data/items.js';
 export const SAVE_KEY = 'olc.save';
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 const defaults = () => ({
   version: SAVE_VERSION,
+  xp: 0,
+  skillPoints: 0,
+  skills: [] as string[],
   unlocked: 1,
   stars: {} as Record<string, number>,
   secrets: [] as number[],
@@ -23,7 +26,7 @@ const defaults = () => ({
   claimed: [] as string[],
   challengesWon: [] as string[],
   daily: { date: '', base: {} as Record<string, number>, claimed: [] as string[] },
-  settings: { master: 0.8, music: 0.6, sfx: 0.9, shake: true, vibrate: true, buttonScale: 1, lang: '', dmg: true, fxq: true, rivalWeapon: 'sword' },
+  settings: { master: 0.8, music: 0.6, sfx: 0.9, shake: true, vibrate: true, buttonScale: 1, touchSensitivity: 1, touchLayout: 'classic' as 'classic' | 'compact', lang: '', dmg: true, fxq: true, rivalWeapon: 'sword' },
 });
 export type SaveData = ReturnType<typeof defaults>;
 
@@ -51,10 +54,12 @@ function merge<T>(base: T, raw: unknown): T {
 export function parseSave(text: string | null): SaveData {
   try {
     const raw = JSON.parse(text ?? 'null') as Record<string, unknown> | null;
-    if (raw && raw['version'] === 1) raw['version'] = SAVE_VERSION; // v1 had no new required fields
+    if (raw && typeof raw['version'] === 'number' && raw['version'] < SAVE_VERSION) raw['version'] = SAVE_VERSION;
     const data = merge(defaults(), raw);
     data.version = SAVE_VERSION;
     data.unlocked = Math.min(32, Math.max(1, Math.floor(data.unlocked)));
+    data.xp = Math.max(0, Math.floor(data.xp));
+    data.skillPoints = Math.max(0, Math.floor(data.skillPoints));
     return data;
   } catch { return defaults(); }
 }
@@ -65,3 +70,16 @@ export function resetSave(): void { save = defaults(); persist(); }
 export const totalStars = (): number => Object.values(save.stars).reduce((a, b) => a + b, 0);
 export function addStat(stat: Stat, n = 1): void { save.stats[stat] += n; }
 export function maxStat(stat: Stat, v: number): void { save.stats[stat] = Math.max(save.stats[stat], v); }
+
+/** Level thresholds grow quadratically so early unlocks arrive quickly without capping progression. */
+export const xpForLevel = (level: number): number => 100 * Math.max(0, level - 1) ** 2;
+export const levelForXP = (xp: number): number => Math.floor(Math.sqrt(Math.max(0, xp) / 100)) + 1;
+export function awardXP(amount: number): number {
+  const earned = Math.max(0, Math.floor(Number.isFinite(amount) ? amount : 0));
+  const before = levelForXP(save.xp);
+  save.xp += earned;
+  const levels = levelForXP(save.xp) - before;
+  save.skillPoints += levels;
+  persist();
+  return levels;
+}

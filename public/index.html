@@ -20,7 +20,11 @@
     <div id="bossbar" hidden><small id="bossname"></small><div class="bar boss"><i id="bossfill"></i></div></div>
     <div id="msg"></div>
     <div id="touch">
-      <div class="pad left"><button data-action="left" aria-label="Left">◀</button><button data-action="right" aria-label="Right">▶</button></div>
+      <div class="pad left virtual-stick" data-stick aria-label="Movement joystick">
+        <span class="stick-ring"><i class="stick-knob"></i></span>
+        <button class="stick-direction left" data-action="left" aria-label="Move left">◀</button>
+        <button class="stick-direction right" data-action="right" aria-label="Move right">▶</button>
+      </div>
       <div class="pad right">
         <button data-action="interact" id="usebtn" class="small">USE</button><button data-action="special" id="specialbtn" class="small">✦</button>
         <button data-action="down" class="small">▼</button><button data-action="attack" class="atk">⚔</button><button data-action="jump" class="jmp">▲</button>

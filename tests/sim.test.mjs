@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 const { World } = await import('../www/js/game/world.js');
 const { input } = await import('../www/js/services/input.js');
 const store = await import('../www/js/services/save.js');
-const { parseSave, resetSave } = store;
+const { awardXP, levelForXP, parseSave, resetSave } = store;
 const DT = 1 / 60;
 
 let held = new Set();
@@ -95,6 +95,21 @@ test('survival advances waves', () => {
   for (let n = 0; n < 9; n++) { w.p.shield = 9; step(w, [], []); w.enemies = []; }
   step(w, [], []); assert.ok(w.wave >= 9); assert.ok(store.save.stats.waveBest >= 9);
 });
+test('zombie mode spawns undead waves and awards run XP', () => {
+  resetSave();
+  const w = new World({ mode: 'zombie', level: 0 });
+  step(w, [], []);
+  assert.equal(w.wave, 1);
+  assert.ok(w.enemies.some((e) => e.kind === 'zombie'));
+  assert.ok(w.enemies.every((e) => e.kind === 'zombie' || e.kind === 'shooter'));
+  w.enemies = [];
+  step(w, [], []);
+  assert.equal(w.wave, 2);
+  const previousXP = store.save.xp;
+  w.finish(false, 'test');
+  assert.ok(store.save.xp > previousXP);
+  assert.equal(w.result?.score, 2);
+});
 test('attacking kills an enemy and rewards coins', () => {
   resetSave(); const w = new World({ mode: 'story', level: 0 });
   const e = w.enemies[0]; w.enemies = [e]; e.y = 320;
@@ -106,5 +121,21 @@ test('corrupted or hostile save data falls back safely', () => {
     const s = parseSave(bad); assert.equal(s.coins, 0); assert.deepEqual(s.skins, ['classic']); assert.equal(s.upgrades.blade, 0);
   }
   const s = parseSave('{"version":1,"coins":50,"unlocked":999,"stars":{"0":3}}');
-  assert.equal(s.coins, 50); assert.equal(s.unlocked, 32); assert.equal(s.stars['0'], 3); assert.equal(s.version, 2);
+  assert.equal(s.coins, 50); assert.equal(s.unlocked, 32); assert.equal(s.stars['0'], 3); assert.equal(s.version, 3);
+});
+test('older saves migrate progression and level thresholds award skill points', () => {
+  const migrated = parseSave('{"version":2,"coins":50,"xp":250,"skills":["momentum"]}');
+  assert.equal(migrated.version, 3);
+  assert.equal(migrated.coins, 50);
+  assert.equal(migrated.xp, 250);
+  assert.deepEqual(migrated.skills, ['momentum']);
+  assert.equal(migrated.skillPoints, 0);
+
+  resetSave();
+  assert.equal(levelForXP(99), 1);
+  assert.equal(awardXP(99), 0);
+  assert.equal(awardXP(1), 1);
+  assert.equal(store.save.skillPoints, 1);
+  assert.equal(awardXP(-20), 0);
+  assert.equal(store.save.xp, 100);
 });

@@ -19,7 +19,7 @@ export type Pose = 'idle' | 'walk' | 'run' | 'jump' | 'fall' | 'attack' | 'hurt'
 const line = (c: Ctx, pts: number[]) => { c.beginPath(); c.moveTo(pts[0]!, pts[1]!); for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i]!, pts[i + 1]!); c.stroke(); };
 
 /** The renderer only needs these three fields; full Skins and kit-derived looks both satisfy it. */
-export type SkinLook = Pick<Skin, 'body' | 'outline' | 'eye'>;
+export type SkinLook = Pick<Skin, 'body' | 'outline' | 'eye'> & Partial<Pick<Skin, 'accent' | 'motif'>>;
 
 export interface LimbTargets { lean: number; hipY: number; legA: number[]; legB: number[]; armA: number[]; armB: number[]; breathe: number; }
 const IDLE_TARGETS: LimbTargets = { lean: 0, hipY: -22, legA: [-6, 0], legB: [6, 0], armA: [-9, -24], armB: [9, -24], breathe: 0 };
@@ -83,6 +83,28 @@ function renderHeroBody(c: Ctx, pose: Pose, t: number, T: LimbTargets, skin: Ski
   c.fillStyle = skin.eye;
   if (pose === 'defeat') { c.fillRect(neckX + 1, headY - 1, 7, 1.5); }
   else { line2(c, neckX + 1, headY - 2, skin.eye); line2(c, neckX + 6, headY - 2, skin.eye); }
+  if (skin.accent && skin.motif) {
+    c.save(); c.strokeStyle = skin.accent; c.fillStyle = skin.accent; c.lineWidth = 2.5; c.shadowColor = skin.accent; c.shadowBlur = 7;
+    switch (skin.motif) {
+      case 'crest': line(c, [-8, headY - 7, -4, headY - 13, 0, headY - 7, 4, headY - 13, 8, headY - 7]); break;
+      case 'visor': c.strokeRect(-8, headY - 3, 17, 5); break;
+      case 'halo': c.beginPath(); c.ellipse(0, headY - 14, 15, 4, 0, Math.PI, Math.PI * 2); c.stroke(); break;
+      case 'horns': line(c, [-6, headY - 5, -11, headY - 13, -13, headY - 17]); line(c, [6, headY - 5, 11, headY - 13, 13, headY - 17]); break;
+      case 'circuit': line(c, [-2, neckY + 2, -2, hipY + 6, 5, hipY + 2]); line(c, [3, neckY + 4, 7, neckY + 8, 7, hipY + 2]); break;
+      case 'armor':
+        c.beginPath(); c.moveTo(-12, neckY + 4); c.lineTo(-7, neckY + 1); c.lineTo(-4, neckY + 9); c.lineTo(-10, neckY + 12); c.closePath(); c.fill();
+        c.beginPath(); c.moveTo(12, neckY + 4); c.lineTo(7, neckY + 1); c.lineTo(4, neckY + 9); c.lineTo(10, neckY + 12); c.closePath(); c.fill(); break;
+      case 'flame': line(c, [-7, neckY + 1, -12, neckY - 6, -11, neckY - 12]); line(c, [8, neckY + 3, 13, neckY - 3, 12, neckY - 9]); break;
+      case 'wings': line(c, [-5, neckY + 5, -15, neckY + 8, -21, neckY + 1]); line(c, [-14, neckY + 7, -19, neckY + 12]); line(c, [5, neckY + 5, 15, neckY + 8, 21, neckY + 1]); line(c, [14, neckY + 7, 19, neckY + 12]); break;
+      case 'rune': line(c, [0, neckY + 4, 0, hipY + 4]); line(c, [-4, neckY + 9, 4, neckY + 9]); line(c, [-3, hipY + 1, 3, hipY + 1]); break;
+      case 'star': {
+        c.beginPath();
+        for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 2.5 : 5; const x = Math.cos(a) * r, y = neckY + 9 + Math.sin(a) * r; if (!i) c.moveTo(x, y); else c.lineTo(x, y); }
+        c.closePath(); c.fill(); break;
+      }
+    }
+    c.restore();
+  }
   if (weaponColor && (swinging || pose === 'run' || pose === 'idle' || pose === 'walk')) {
     const hx = armB[0]!, hy = armB[1]!;
     c.strokeStyle = weaponColor; c.lineWidth = 3; c.shadowColor = weaponColor; c.shadowBlur = 8;
@@ -119,13 +141,26 @@ export function heroPose(w: World): Pose {
 }
 
 function drawEnemy(c: Ctx, e: Enemy, t: number): void {
-  const col = e.hurt > 0 ? '#ffffff' : { walker: '#ef4444', jumper: '#f97316', shooter: '#d946ef', flyer: '#38bdf8' }[e.kind];
+  const col = e.hurt > 0 ? '#ffffff' : { walker: '#ef4444', jumper: '#f97316', shooter: '#d946ef', flyer: '#38bdf8', zombie: '#65a30d' }[e.kind];
   c.save(); c.translate(e.x + e.w / 2, e.y + e.h); c.lineCap = 'round';
   if (e.kind === 'flyer') {
     c.fillStyle = '#0b1020'; c.strokeStyle = col; c.lineWidth = 2.5;
     c.beginPath(); c.ellipse(0, -12, 14, 10, 0, 0, 7); c.fill(); c.stroke();
     const f = Math.sin(t * 18) * 8; line(c, [-13, -14, -26, -18 + f]); line(c, [13, -14, 26, -18 + f]);
     c.fillStyle = col; c.fillRect(-5, -14, 10, 3);
+  } else if (e.kind === 'zombie') {
+    const drag = Math.sin(e.t * 4) * (e.vx ? 3 : 0);
+    c.strokeStyle = '#365314'; c.lineWidth = 9;
+    line(c, [-7, -1, -12 + drag, -18, -5, -31, -8, -42]);
+    line(c, [6, -1, 12 - drag, -16, 8, -29, 12, -39]);
+    c.strokeStyle = col; c.lineWidth = 5;
+    line(c, [-7, -1, -12 + drag, -18, -5, -31, -8, -42]);
+    line(c, [6, -1, 12 - drag, -16, 8, -29, 12, -39]);
+    c.fillStyle = '#25310f'; c.strokeStyle = col; c.lineWidth = 2;
+    c.beginPath(); c.ellipse(1, -37, 11, 10, -0.12, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = '#fef08a'; c.fillRect(-5, -40, 3, 2); c.fillRect(4, -40, 3, 2);
+    c.strokeStyle = '#d9f99d'; c.lineWidth = 1.5; line(c, [-4, -32, 0, -30, 4, -33]);
+    c.strokeStyle = '#365314'; c.lineWidth = 3; line(c, [-5, -20, 2, -18, -1, -13]);
   } else {
     const s = Math.sin(e.t * 10) * (e.vx ? 8 : 0);
     for (const [width, color] of [[7, col], [4, '#12070a']] as const) {

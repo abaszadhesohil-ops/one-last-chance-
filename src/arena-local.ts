@@ -7,7 +7,7 @@ import { loadChar, CharId } from './game/sprites.js';
 import { fx } from './game/render.js';
 import { input } from './services/input.js';
 import { audio, buzz } from './services/audio.js';
-import { save, persist, addStat, maxStat } from './services/save.js';
+import { save, persist, addStat, maxStat, awardXP } from './services/save.js';
 import { fighterDef } from './data/fighters.js';
 import { arenaDef } from './data/arenas.js';
 import { checkTrials, TRIALS } from './data/trials.js';
@@ -16,12 +16,14 @@ export const DIFFS: Diff[] = ['easy', 'normal', 'hard', 'expert'];
 export const STYLES: Style[] = ['rusher', 'tank', 'assassin', 'tech'];
 export const DIFF_COINS = [60, 100, 160, 240];
 
-export interface ArenaResult { won: boolean; coins: number; bestCombo: number; wins: number; losses: number; diff: Diff; trials: string[]; }
+export interface ArenaResult { won: boolean; coins: number; xp: number; levels: number; bestCombo: number; wins: number; losses: number; diff: Diff; trials: string[]; }
+export type ArenaMode = 'ranked' | 'classic' | 'training' | 'tournament';
 const TRIAL_NAME = (id: string): string => TRIALS.find((t) => t.id === id)?.name ?? id;
 
 export class ArenaGame {
   arena: Arena; state: ArenaState;
   playing = false; diff: Diff = 'normal'; style: Style = 'rusher';
+  mode: ArenaMode = 'ranked';
   char: CharId = 'volt'; weapon = 'sword'; arenaId = 'training';
   view = new ArenaView();
   loadProgress = -1;
@@ -37,21 +39,27 @@ export class ArenaGame {
     this.arenaId = save.arena || 'training';
   }
 
-  start(diff: Diff, style: Style): void {
+  start(diff: Diff, style: Style, mode: ArenaMode = 'ranked'): void {
     this.diff = diff; this.style = style;
-    const rivalChar = this.rivalChar(style), rivalWeapon = this.rivalWeapon(style);
+    this.mode = mode;
+    if (mode === 'classic') { this.char = 'volt'; this.weapon = 'sword'; this.arenaId = 'training'; }
+    else { this.char = (save.kit as CharId) || 'volt'; this.weapon = save.arenaWeapon || 'sword'; this.arenaId = save.arena || 'training'; }
+    const rivalChar = mode === 'classic' ? 'ember' : this.rivalChar(style);
+    const rivalWeapon = mode === 'classic' ? 'sword' : this.rivalWeapon(style);
+    const opponentChar = rivalChar;
+    const opponentWeapon = rivalWeapon;
     this.arena = new Arena({
-      kits: [this.char, rivalChar],
-      weapons: [this.weapon, rivalWeapon],
+      kits: [this.char, opponentChar],
+      weapons: [this.weapon, opponentWeapon],
       platforms: arenaDef(this.arenaId).platforms,
     });
     this.state = this.arena.s;
-    this.view.setKits([this.char, rivalChar]);
-    this.ai = new AI(diff, style, 1);
+    this.view.setKits([this.char, opponentChar]);
+    this.ai = mode === 'training' ? null : new AI(diff, style, 1);
     this.mine = noControls(); this.time = 0; this.acc = 0; this.over = false; this.playing = true;
     this.perfects = 0; this.counters = 0;
     this.loadProgress = 0;
-    void this.loadSprites([this.char, rivalChar]);
+    void this.loadSprites([this.char, opponentChar]);
     fx.clear(); input.clear(); audio.setTheme(5);
   }
   rivalChar(style: Style): CharId {
@@ -122,6 +130,18 @@ export class ArenaGame {
       const theirs = this.ai ? this.ai.controls(this.state, STEP) : noControls();
       if (fx.freeze > 0) fx.freeze -= STEP; else this.arena.step(STEP, [this.mine, theirs]);
       this.state = this.arena.s;
+      if (this.mode === 'training' && (this.state.phase === 'round' || this.state.phase === 'match')) {
+        const best = this.state.f[0]!.bestCombo;
+        const events = this.state.events;
+        this.arena.rematch();
+        this.state = this.arena.s;
+        this.state.phase = 'fight';
+        this.state.t = 0;
+        this.state.f[0]!.bestCombo = best;
+        this.state.events = events;
+        this.mine = noControls();
+        input.clear();
+      }
       fx.update(STEP);
     }
     this.effects(this.state.events); this.state.events = [];
@@ -129,13 +149,19 @@ export class ArenaGame {
   }
   draw(c: CanvasRenderingContext2D): void {
     renderArena(c, this.state, c.canvas.width, c.canvas.height, this.time, 0, this.style, this.view,
-      { kits: [this.char, this.rivalChar(this.style)], weapons: [this.weapon, this.rivalWeapon(this.style)], arena: this.arenaId, platforms: arenaDef(this.arenaId).platforms });
+      {
+        kits: [this.char, this.mode === 'classic' ? 'ember' : this.rivalChar(this.style)],
+        weapons: [this.weapon, this.mode === 'classic' ? 'sword' : this.rivalWeapon(this.style)],
+        arena: this.arenaId, platforms: arenaDef(this.arenaId).platforms,
+      });
   }
 
   finish(): ArenaResult {
     const won = this.state.winner === 0, f = this.state.f[0]!;
     const combo = Math.max(f.bestCombo, this.state.f[1]!.hp <= 0 ? f.bestCombo : 0);
     const coins = won ? DIFF_COINS[DIFFS.indexOf(this.diff)]! + combo * 2 : 15;
+    const xp = won ? 80 + combo * 10 : 20 + combo * 5;
+    const levels = awardXP(xp);
     addStat(won ? 'arenaWins' : 'arenaLosses', 1);
     maxStat('bestCombo', combo);
     addStat('perfects', this.perfects);
@@ -145,7 +171,7 @@ export class ArenaGame {
     persist();
     this.over = true;
     if (fresh.length) addStat('trials', fresh.length);
-    return { won, coins, bestCombo: combo, wins: this.state.f[0]!.wins, losses: this.state.f[1]!.wins, diff: this.diff, trials: fresh.map((id) => TRIAL_NAME(id)) };
+    return { won, coins, xp, levels, bestCombo: combo, wins: this.state.f[0]!.wins, losses: this.state.f[1]!.wins, diff: this.diff, trials: fresh.map((id) => TRIAL_NAME(id)) };
   }
   get finished(): boolean { return this.over; }
 }

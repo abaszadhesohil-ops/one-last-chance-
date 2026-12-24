@@ -85,6 +85,40 @@ try {
   await shot('s_arena_fight');
   await page.click('#pausebtn'); assert.equal(await screen(), 'arenapause'); await shot('s_arenapause');
   await tap('arena:resume'); await page.click('#pausebtn'); await tap('arena:quit'); assert.equal(await screen(), 'menu');
+  // New progression and combat modes
+  await tap('go:profile'); assert.equal(await screen(), 'profile');
+  await page.evaluate(() => { window.__olc.save.skillPoints = 1; });
+  await tap('go:skills'); assert.equal(await screen(), 'skills');
+  await tap('skill:momentum');
+  assert.ok(await page.evaluate(() => window.__olc.save.skills.includes('momentum')), 'skill unlock persists');
+  await page.evaluate(() => window.__olc.act('go:menu'));
+  await tap('go:modes'); await tap('run:zombie:0');
+  assert.equal(await page.evaluate(() => window.__olc.world.run.mode), 'zombie');
+  await page.waitForFunction(() => window.__olc.world.enemies.some((e) => e.kind === 'zombie'));
+  await shot('m_zombie');
+  await page.evaluate(() => window.__olc.act('quit'));
+  await tap('go:modes'); await tap('go:training'); await tap('training:start');
+  assert.equal(await page.evaluate(() => window.__olc.arena.mode), 'training');
+  assert.equal(await page.evaluate(() => window.__olc.arena.ai), null, 'training dummy has no AI');
+  await page.waitForTimeout(3300);
+  const trainingHealth = await page.evaluate(() => window.__olc.arena.state.f.map((f) => f.hp));
+  await page.waitForTimeout(1000);
+  assert.deepEqual(await page.evaluate(() => window.__olc.arena.state.f.map((f) => f.hp)), trainingHealth, 'training dummy does not attack');
+  await page.evaluate(() => {
+    const [player, dummy] = window.__olc.arena.state.f;
+    player.x = 400; dummy.x = 440; dummy.hp = 1;
+  });
+  await page.click('.pad.duelgrid [data-action="punch"]'); await page.waitForTimeout(700);
+  assert.equal(await page.evaluate(() => window.__olc.arena.state.f[1].hp), 100, 'training dummy resets after knockout');
+  assert.equal(await page.evaluate(() => window.__olc.arena.state.phase), 'fight', 'training keeps the session active');
+  await shot('m_training');
+  await page.evaluate(() => window.__olc.act('quit'));
+  await tap('go:modes'); await tap('classic:start');
+  assert.equal(await page.evaluate(() => window.__olc.arena.mode), 'classic');
+  assert.deepEqual(await page.evaluate(() => window.__olc.arena.state.f.map((f) => f.char)), ['volt', 'ember']);
+  assert.deepEqual(await page.evaluate(() => window.__olc.arena.state.f.map((f) => f.weapon)), ['sword', 'sword']);
+  await shot('m_classic');
+  await page.evaluate(() => window.__olc.act('quit'));
   assert.ok(await page.evaluate(() => window.__olc.audio.ctx.state === 'running' && window.__olc.audio.played > 5), 'audio playing');
   // resize
   await page.setViewportSize({ width: 640, height: 360 }); await page.waitForTimeout(300); await shot('09_small');

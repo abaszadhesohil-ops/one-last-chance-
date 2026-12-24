@@ -6,7 +6,7 @@ export type SolidKind = 'ground' | 'block' | 'conveyor' | 'ice' | 'crumble' | 's
 export interface Solid { x: number; y: number; w: number; h: number; kind: SolidKind; dir?: number; t?: number; ox?: number; gone?: boolean; dx?: number; }
 export interface Hazard { x: number; y: number; w: number; h: number; kind: 'spike' | 'laser' | 'icicle' | 'sand'; phase?: number; vy?: number; y0?: number; }
 export interface Item { x: number; y: number; kind: 'coin' | 'shard' | 'gem' | 'heart' | 'checkpoint' | 'lever' | 'crate'; got?: boolean; }
-export type EnemyKind = 'walker' | 'jumper' | 'shooter' | 'flyer';
+export type EnemyKind = 'walker' | 'jumper' | 'shooter' | 'flyer' | 'zombie';
 export interface Spawn { x: number; y: number; kind: EnemyKind; marked?: boolean; }
 export interface Level {
   solids: Solid[]; hazards: Hazard[]; items: Item[]; spawns: Spawn[]; ropes: { x: number; y: number; len: number }[];
