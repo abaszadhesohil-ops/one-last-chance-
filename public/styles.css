@@ -74,3 +74,68 @@ html.fa *{letter-spacing:0!important;font-style:normal}
 html.fa body,html.fa h1,html.fa h2,html.fa h3,html.fa .btn,html.fa small,html.fa .pill,html.fa #msg{font-family:Vazirmatn,system-ui,sans-serif}
 html.fa .card{text-align:right}html.fa .menu{align-items:flex-start}html.fa .menu .row{justify-content:flex-start}html.fa .menu h1{text-align:left;direction:ltr;align-self:flex-start}html.fa #goal,html.fa #msg,html.fa #bossname{direction:rtl}
 .lang h1{font-size:clamp(30px,10vh,56px)}
+
+
+/* Accessibility and touch polish — UI-only; gameplay behavior is unchanged. */
+:where(button,a,input,select,textarea,[tabindex]):focus-visible{
+  outline:3px solid #ffe08a;
+  outline-offset:3px;
+  box-shadow:0 0 0 5px #080d1dcc,0 0 18px #ffe08a55;
+}
+.btn{
+  min-height:44px;
+  transition:transform .14s ease,filter .14s ease,box-shadow .14s ease,border-color .14s ease;
+}
+.btn:disabled{filter:saturate(.45);box-shadow:none}
+button.card{
+  min-height:44px;
+  transition:transform .16s ease,border-color .16s ease,background-color .16s ease,box-shadow .16s ease;
+}
+.settings input:focus-visible,#ip:focus-visible{
+  outline:3px solid #ffe08a;
+  outline-offset:3px;
+}
+@media(hover:hover) and (pointer:fine){
+  .btn:not(:disabled):hover{filter:brightness(1.14);box-shadow:0 5px 18px #0006}
+  button.card:not(:disabled):hover{transform:translateY(-2px);border-color:var(--blue);background:#222b42}
+}
+@media(prefers-contrast:more){
+  :root{--line:#8993a8;--dim:#e0e6f5}
+  .pill,.card,.modal,.result{border-width:2px}
+  .btn{border-width:2px}
+}
+@media(max-width:600px){
+  .page{padding-bottom:max(8px,env(safe-area-inset-bottom))}
+  .grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr))}
+}
+@media(prefers-reduced-motion:reduce){
+  .btn,button.card{transition:none!important}
+}
+
+
+/* Accessibility and small-screen polish */
+:root{--focus-ring:#fff;--safe-bottom:env(safe-area-inset-bottom,0px)}
+:focus-visible{outline:3px solid var(--focus-ring);outline-offset:3px;box-shadow:0 0 0 5px #4f8eff88}
+button:focus:not(:focus-visible){outline:none}
+.btn{min-width:44px;min-height:44px}
+.pad button{min-width:48px;min-height:48px}
+.page{padding-bottom:max(12px,var(--safe-bottom))}
+.modal,.result{overscroll-behavior:contain}
+.body{overscroll-behavior:contain;scrollbar-gutter:stable}
+@media(max-width:560px){
+.grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,145px),1fr))}
+.grid.four{grid-template-columns:repeat(2,minmax(0,1fr))}
+.loadout{gap:12px;flex-wrap:wrap;justify-content:center}
+.loadout .preview{width:min(42vw,180px);height:auto}
+.result{left:4%;right:4%;min-width:0;width:auto}
+.top{left:10px;right:10px}
+}
+@media(prefers-contrast:more){
+:root{--line:#aab4cc;--dim:#e1e7f5}
+.card,.modal,.result,.btn{border-width:2px}
+.pill{border-color:#e1e7f5}
+}
+@media(forced-colors:active){
+.btn,.card,.pill,.modal{border:1px solid ButtonText}
+:focus-visible{outline:3px solid Highlight}
+}
