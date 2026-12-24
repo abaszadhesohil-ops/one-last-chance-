@@ -12,14 +12,21 @@ input.held = (a) => held.has(a);
 function step(w, keys, taps) { held = new Set(keys); taps.forEach((a) => input.press(a)); input.step(); w.update(DT); }
 
 const MOVES = [[['right'], []], [['right', 'jump'], ['jump']], [['right', 'jump'], []], [['right'], ['down']], [[], []], [['left'], []], [['left', 'jump'], ['jump']]];
-const KEYS = ['p', 'L', 'time', 'leverOn', 'shards', 'coins', 'checkpoint', 'result', 'messageT'];
+const KEYS = ['p', 'L', 'time', 'leverOn', 'shards', 'coins', 'checkpoint', 'result', 'messageT', 'puzzleProgress', 'puzzleDone', 'puzzleTaken'];
 const snap = (w) => structuredClone(Object.fromEntries(KEYS.map((k) => [k, w[k]])));
 const load = (w, s) => Object.assign(w, structuredClone(s));
 
 function progress(w) {
   const p = w.p, next = w.L.items.find((i) => i.kind === 'shard' && !i.got);
   const aim = next ? next.x - Math.abs(next.x - p.x) - Math.abs(next.y - p.y - 27) : p.x;
-  return aim + w.shards * 3000 + (w.leverOn ? 3000 : 0);
+  let score = aim + w.shards * 3000 + (w.leverOn ? 3000 : 0) + (w.puzzleDone ? 3000 : 0) + w.puzzleProgress * 500;
+  // Steer the search toward the next pad in the mural's order.
+  const pz = w.L.puzzle;
+  if (pz && !w.puzzleDone) {
+    const want = pz.pads[pz.seq[w.puzzleProgress] ?? 0];
+    if (want) score += 1500 - Math.min(1500, Math.abs(want.x - p.x));
+  }
+  return score;
 }
 /** Best-first search over inputs. Spikes, lasers, icicles and pits are live: only damage-free paths count. Enemies are removed. */
 function solve(level) {
@@ -30,7 +37,7 @@ function solve(level) {
   const goal = w.L.objective === 'boss' ? w.L.arena.x : w.L.exitX;
   const open = [{ s: snap(w), score: 0 }], seen = new Set();
   let best = 0, nodes = 0;
-  while (open.length && nodes < 60000) {
+  while (open.length && nodes < 90000) {
     let bi = 0; for (let i = 1; i < open.length; i++) if (open[i].score > open[bi].score) bi = i;
     const { s } = open.splice(bi, 1)[0];
     for (const [keys, taps] of MOVES) {
@@ -38,9 +45,10 @@ function solve(level) {
       const hp = w.p.hp;
       for (let f = 0; f < 9; f++) step(w, keys, f === 0 ? [...taps, 'interact'] : []);
       if (w.p.hp < hp) continue; // fell
+      if (w.puzzleProgress < s.puzzleProgress && !w.puzzleDone) continue; // wrong-seal resets are dead branches
       if (w.result?.won || (w.L.objective === 'boss' && w.p.x > goal)) return { ok: true, best: goal, goal };
       const p = w.p;
-      const key = [p.x >> 3, p.y >> 3, p.jumps, p.onGround, Math.round(p.vx / 120), p.rope ? Math.round(p.rope.angle * 8) + ':' + Math.round(p.rope.vel * 3) : '', w.shards, w.leverOn, p.slide > 0, Math.floor((w.time % 2.6) * 3)].join();
+      const key = [p.x >> 3, p.y >> 3, p.jumps, p.onGround, Math.round(p.vx / 120), p.rope ? Math.round(p.rope.angle * 8) + ':' + Math.round(p.rope.vel * 3) : '', w.shards, w.leverOn, w.puzzleProgress, w.puzzleDone, p.slide > 0, Math.floor((w.time % 2.6) * 3)].join();
       if (seen.has(key)) continue;
       seen.add(key); best = Math.max(best, p.x);
       open.push({ s: snap(w), score: progress(w) });

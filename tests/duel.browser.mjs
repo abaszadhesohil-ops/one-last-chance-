@@ -19,6 +19,9 @@ try {
   const a = await open(), b = await open();
   await a.click('[data-act="lan:host"]'); await b.click('[data-act="lan:search"]');
   await b.click('[data-act="lan:join:this-device"]');
+  // Lobby: both players confirm READY, the sprite-loading handshake then starts the fight.
+  await a.waitForSelector('[data-act="lobby:ready"]'); await b.waitForSelector('[data-act="lobby:ready"]');
+  await a.click('[data-act="lobby:ready"]'); await b.click('[data-act="lobby:ready"]');
   const status = (p) => p.evaluate(() => window.__olc.duel.status);
   await a.waitForTimeout(3000);
   assert.equal(await status(a), 'playing'); assert.equal(await status(b), 'playing');
