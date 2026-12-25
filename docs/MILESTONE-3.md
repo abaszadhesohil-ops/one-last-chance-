@@ -75,3 +75,14 @@ The `main` branch did not compile. Root causes found and fixed:
 - Added supplied fighter concept portraits and weapon art to the loadout, plus arena control icons on the actual touch buttons, a pressed/cooldown/ready display, and cooldown enforcement for attacks. LAN continues to serialize the authoritative combat state and selected weapon through the existing protocol.
 - Verification on this follow-up: strict production build passed; `npm test` passed 69/69; browser walkthrough passed including all arena control mappings, supplied icon/art loading, and all 14 armory entries; two-tab LAN browser duel passed; visual screenshot sweep reported clean.
 - Not verified here: physical-device multitouch/LAN on two phones and Android Gradle builds. The browser duel uses the existing desktop transport fallback, so it does not establish real Wi-Fi discovery on hardware.
+
+## 11. Corrective follow-up — ZIP assets, weapon behavior, and compact builds
+
+- Rechecked the supplied icon archive instead of treating its filename as proof of a 4×2 icon sheet: it contains one fist illustration, while the separately named PNGs are clipped fragments. The real fist is now background-removed and used only for Punch; Kick, Heavy, Jump, Dash, Block, Grab, Special, and Ultimate each use a distinct, valid SVG symbol. The browser test checks all nine Arena icons are unique, load, and each action is wired.
+- Converted the three used weapon concepts and four fighter previews to compact WebP, selected the actual first GIF frames, removed unused/mislabelled concept files from app assets, and recorded the source and conversion choices in `docs/ASSET-MANIFEST.json`. The `public/img` tree is 680 KB after conversion.
+- Aligned the eight new weapon heavy/special effects and combat descriptions with `WEAPONS_FA.md`, added visible charge/impact tells, and kept poison damage-over-time from resetting the victim's movement/ground state. LAN protocol is now v4; the new slow/pull and projectile timing fields are serialized with the authoritative Arena state and checked for finite values.
+- Fixed the single-file exporter to embed nested SVG/WebP controls as data URIs. The generated single-file build was 1,208,962 bytes and the check confirmed no external Arena-control image URLs remain.
+
+**Verification on this follow-up:** `npm test` — 69/69 passed, including 100 heavy/special repetitions for each of the eight added weapons; `npm run test:browser` — browser walkthrough and two-tab LAN duel passed; `npm run test:visual` — clean; `npm run build:single` plus embedded-image assertions — passed; `git diff --check` — clean.
+
+**Still unverified:** Android Gradle/APK build and its final size, plus physical-device touch and Wi-Fi LAN. The browser LAN result uses the desktop BroadcastChannel test transport, not phone-to-phone Wi-Fi.

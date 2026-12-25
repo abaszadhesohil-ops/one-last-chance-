@@ -53,8 +53,8 @@ class Audio {
   resume(): void { void this.ctx?.resume(); }
 }
 export const audio = new Audio();
-export const weaponSound = (id: string): Sfx => ({
+export const weaponSound = (id: string, fallback: Sfx = 'attack'): Sfx => ({
   cyberkatana: 'cyber', infernoblade: 'inferno', voidreaper: 'void', quakehammer: 'quake',
   pulsebow: 'bow', frostspear: 'frost', toxicclaws: 'toxic', plasmacannon: 'plasma',
-}[id] as Sfx | undefined) ?? 'attack';
+}[id] as Sfx | undefined) ?? fallback;
 export function buzz(ms: number): void { if (save.settings.vibrate && 'vibrate' in navigator) { try { navigator.vibrate(ms); } catch { /* unsupported */ } } }

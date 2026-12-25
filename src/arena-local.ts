@@ -103,12 +103,12 @@ export class ArenaGame {
       const f = this.state.f[ev.p === 1 ? 1 : 0];
       const col = fighterDef(f!.char).color;
       fx.event(ev, col, f!.face);
-      if (ev.type === 'swing') audio.play(ev.s ? weaponSound(ev.s) : 'attack');
+      if (ev.type === 'swing') audio.play(ev.s === 'kick' ? 'kick' : ev.s === 'grab' ? 'grab' : ev.s === 'heavy' ? 'heavy' : ev.s ? weaponSound(ev.s) : 'attack');
       else if (ev.type === 'hit' || ev.type === 'big') { audio.play('hit'); if (ev.p === 0) buzz(ev.type === 'big' ? 70 : 30); }
       else if (ev.type === 'jump') audio.play('jump');
       else if (ev.type === 'land') audio.play('land');
       else if (ev.type === 'dash') audio.play('dash');
-      else if (ev.type === 'special') audio.play(ev.s ? weaponSound(ev.s) : 'special');
+      else if (ev.type === 'special') audio.play(ev.s ? weaponSound(ev.s, 'special') : 'special');
       else if (ev.type === 'shot') audio.play('attack');
       else if (ev.type === 'block') audio.play('block');
       else if (ev.type === 'perfect') { audio.play('perfect'); if (ev.p === 0) { buzz(40); this.perfects++; } }

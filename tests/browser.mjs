@@ -92,6 +92,7 @@ try {
   assert.ok(await page.isVisible('#ultbtn'), 'ultimate button exists');
   assert.equal(await page.locator('.pad.duelgrid .control-icon').count(), 9, 'every arena action has a supplied icon');
   assert.ok(await page.locator('.pad.duelgrid .control-icon').evaluateAll((imgs) => imgs.every((img) => img.complete && img.naturalWidth > 0)), 'arena icons load as images');
+  assert.equal(await page.locator('.pad.duelgrid .control-icon').evaluateAll((imgs) => new Set(imgs.map((img) => new URL(img.src).pathname)).size), 9, 'each Arena action uses a distinct icon asset');
   await page.evaluate(() => { window.__olc.arena.state.f[0].energy = 1; window.__olc.arena.state.f[0].ult = 1; });
   for (const action of ['jump', 'special', 'ult', 'punch', 'kick', 'heavy', 'down', 'grab']) {
     const key = action === 'down' ? 'dash' : action;

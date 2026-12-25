@@ -301,7 +301,7 @@ const SCREENS: Record<string, () => string> = {
   kitshop: () => {
     const tabs = `<nav class="tabs">${[['fighters', 'FIGHTERS'], ['weapons', 'DUEL WEAPONS'], ['arenas', 'ARENAS']].map(([id, n]) => btn('kittab:' + id, tr(n!), kitTab === id ? 'primary' : '')).join('')}</nav>`;
     const fighterArt: Record<string, string> = {
-      ember: '01_red_flame.png', volt: '02_blue_lightning.png', wraith: '03_purple_void.png', frost: '06_ice_guardian.png',
+      ember: '01_red_flame.webp', volt: '02_blue_lightning.webp', wraith: '03_purple_void.webp', frost: '06_ice_guardian.webp',
     };
     const body = kitTab === 'fighters'
       ? FIGHTERS.map((f) => buyCard('kit', f.id, f.name, `${f.desc} · ${f.perk}`, f.price, save.kits.includes(f.id), save.kit === f.id,

@@ -23,13 +23,16 @@ export interface Fighter {
   dash: number; dashCd: number; hurt: number; invuln: number; anim: number;
   move: Move; hitDone: boolean; chain: number; hist: Move[]; comboT2: number;
   blocking: boolean; guard: number; ult: number; ultT: number; bestCombo: number;
-  char: KitId; weapon: string; counter: number;
+  char: KitId; weapon: string; counter: number; slow: number; slowT: number; pullDir: number; pullT: number;
 }
 export type FxType = 'hit' | 'big' | 'jump' | 'land' | 'dash' | 'special' | 'ko' | 'swing'
   | 'block' | 'perfect' | 'break' | 'grab' | 'ult' | 'ultready' | 'combo' | 'throw' | 'counter' | 'shot';
 export interface FxEvent { type: FxType; x: number; y: number; p: number; n?: number; s?: string; }
 export type Phase = 'ready' | 'fight' | 'round' | 'match';
-export interface ArenaShot { x: number; y: number; vx: number; vy: number; r: number; dmg: number; owner: 0 | 1; kind: string; color: string; life: number; stun: number; }
+export interface ArenaShot {
+  x: number; y: number; vx: number; vy: number; r: number; dmg: number; owner: 0 | 1; kind: string; color: string; life: number; stun: number;
+  windup?: number; slow?: number; slowT?: number; tickT?: number;
+}
 export interface ArenaState {
   f: [Fighter, Fighter]; phase: Phase; t: number; clock: number; round: number; winner: number; events: FxEvent[]; shots: ArenaShot[];
 }
@@ -61,10 +64,10 @@ const fighter = (i: number, char: KitId = 'base', weapon = 'sword', wins = 0): F
   x: i ? 740 : 198, y: FLOOR_Y - H, vx: 0, vy: 0, face: i ? -1 : 1, hp: 100, energy: 0, wins,
   ground: true, jumps: 0, attack: 0, cool: 0, comboT: 0, dash: 0, dashCd: 0, hurt: 0, invuln: 0, anim: 0,
   move: 'none', hitDone: false, chain: 0, hist: [], comboT2: 0, blocking: false, guard: 0, ult: 0, ultT: 0, bestCombo: 0,
-  char, weapon, counter: 0,
+  char, weapon, counter: 0, slow: 1, slowT: 0, pullDir: 0, pullT: 0,
 });
 
-/** Kit + weapon modifiers for one attack. Timing (sprite-matched) never changes, only power and reach. */
+/** Kit + weapon modifiers for one attack, including each weapon's readable timing window. */
 export interface MoveVals { dmg: number; reach: number; cool: number; atk: number; a0: number; a1: number; kx: number; ky: number; hurtT: number; ranged: boolean; stun: number; }
 export function moveData(f: Fighter, move: Atk): MoveVals {
   const m = MV[move], st = fighterDef(f.char).stats;
@@ -76,6 +79,7 @@ export function moveData(f: Fighter, move: Atk): MoveVals {
   base.cool = Math.max(m.cool, w.cool);
   base.ranged = !!w.ranged;
   base.stun = w.heavy === 'chain' ? 0.32 : 0;
+  if (w.heavyTiming) [base.atk, base.a0, base.a1] = w.heavyTiming;
   return base;
 }
 
@@ -111,6 +115,8 @@ export class Arena {
     });
     for (const f of s.f) {
       f.anim += dt; f.attack -= dt; f.cool -= dt; f.comboT -= dt; f.comboT2 -= dt; f.dashCd -= dt; f.hurt -= dt; f.invuln -= dt; f.guard -= dt; f.counter -= dt;
+      f.slowT = Math.max(0, f.slowT - dt); if (f.slowT === 0) f.slow = 1;
+      f.pullT = Math.max(0, f.pullT - dt);
       if (f.ultT > 0) this.ultStep(s, s.f.indexOf(f), dt);
     }
     this.stepShots(s, dt);
@@ -160,8 +166,9 @@ export class Arena {
 
   private physics(f: Fighter, dir: number, jumpHeld: boolean, blocking: boolean, dt: number, i: number): void {
     f.dash -= dt;
-    const speed = 270 * fighterDef(f.char).stats.speed;
+    const speed = 270 * fighterDef(f.char).stats.speed * f.slow;
     if (f.dash > 0) { f.vx = f.face * 620; f.vy = 0; }
+    else if (f.pullT > 0) f.vx += (f.pullDir * 190 - f.vx) * Math.min(1, dt * 8);
     else if (f.hurt <= 0) {
       const top = blocking ? 60 : speed;
       f.vx += (dir * top - f.vx) * Math.min(1, dt * (f.ground ? 16 : 10));
@@ -198,7 +205,13 @@ export class Arena {
       const kind = w.heavy === 'laser' || w.heavy === 'plasma' ? 'beam'
         : w.heavy === 'bow' ? 'arrow' : w.heavy === 'flame' || w.heavy === 'inferno' ? 'flame'
           : w.heavy === 'frost' ? 'spear' : w.heavy === 'toxic' ? 'toxin' : 'wave';
-      this.spawnShot(i, { x: f.x + W / 2 + f.face * 26, y: f.y + 24, vx: f.face * (kind === 'beam' ? 1500 : kind === 'flame' ? 380 : 430), vy: 0, r: kind === 'beam' ? 10 : 14, dmg: m.dmg, kind, color: w.color, life: 0.9, stun: m.stun });
+      this.spawnShot(i, {
+        x: f.x + W / 2 + f.face * 26, y: f.y + 24,
+        vx: f.face * (w.projectileSpeed ?? (kind === 'beam' ? 1500 : kind === 'flame' ? 380 : 430)),
+        vy: 0, r: kind === 'beam' ? 10 : 14, dmg: m.dmg, kind, color: w.color, life: 0.9,
+        stun: m.stun, windup: w.heavy === 'plasma' ? 0.2 : 0,
+        slow: w.heavy === 'frost' ? 0.58 : undefined, slowT: w.heavy === 'frost' ? 1.1 : undefined,
+      });
       return;
     }
     const reach = f.face > 0 ? f.x + W : f.x - m.reach;
@@ -260,7 +273,8 @@ export class Arena {
   /** Weapon ability (SPECIAL): every weapon and kit delivers something different. */
   private special(i: number): void {
     const s = this.s, f = s.f[i]!, o = s.f[1 - i]!, w = arenaWeapon(f.weapon);
-    f.energy = 0; f.attack = 0.4; f.cool = Math.max(f.cool, 0.45); f.move = 'special'; f.hitDone = true; f.face = o.x >= f.x ? 1 : -1;
+    f.energy = 0; f.attack = w.specialWindup ? w.specialWindup + 0.18 : 0.4;
+    f.cool = Math.max(f.cool, f.attack); f.move = 'special'; f.hitDone = true; f.face = o.x >= f.x ? 1 : -1;
     this.fx('special', f.x + W / 2, f.y + H / 2, i, undefined, f.weapon);
     const dx = o.x - f.x, adx = Math.abs(dx), dir = f.face;
     switch (w.ability) {
@@ -290,37 +304,48 @@ export class Arena {
         if (adx < 120 && Math.abs(o.y - f.y) < 80) this.specialHit(i, w.abDmg, dir * 280, -180);
         break;
       case 'fireburst':
-        if (adx < 165 && Math.abs(o.y - f.y) < 100) this.specialHit(i, w.abDmg, dir * 380, -300);
-        this.fx('big', f.x + W / 2 + dir * 48, f.y + H / 2, i, w.abDmg);
+        this.spawnShot(i, {
+          x: f.x + W / 2 + dir * 30, y: f.y + 25, vx: dir * 330, vy: 0,
+          r: 20, dmg: w.abDmg, kind: 'flame', color: w.color, life: 1, stun: 0, windup: 0.12,
+        });
         break;
-      case 'voidrift': {
-        const target = Math.max(10, Math.min(ARENA_W - W - 10, o.x - dir * 36));
-        f.x = target; f.invuln = Math.max(f.invuln, 0.22);
-        if (adx < 125 && Math.abs(o.y - f.y) < 90) this.specialHit(i, w.abDmg, dir * 320, -220);
-        this.fx('dash', f.x + W / 2, f.y + H / 2, i);
+      case 'voidpull':
+        if (adx < 190 && Math.abs(o.y - f.y) < 90 && o.invuln <= 0) {
+          this.damage(1 - i, w.abDmg, 0, 0, false, false);
+          o.pullDir = f.x < o.x ? -1 : 1;
+          o.pullT = 0.24;
+        }
+        this.fx('special', f.x + W / 2 + dir * 40, f.y + 24, i);
         break;
-      }
       case 'quake':
-        if (adx < 150 && Math.abs(o.y - f.y) < 100) this.specialHit(i, w.abDmg, dir * 260, -360);
-        this.fx('big', f.x + W / 2, f.y + H - 4, i, w.abDmg);
+        this.spawnShot(i, {
+          x: f.x + W / 2 + dir * 25, y: FLOOR_Y - 10, vx: dir * 300, vy: 0,
+          r: 15, dmg: w.abDmg, kind: 'shockwave', color: w.color, life: 1.2, stun: 0, windup: 0.22,
+        });
         break;
       case 'arrowFan':
         for (const spread of [-0.18, 0, 0.18]) this.spawnShot(i, {
           x: f.x + W / 2 + dir * 26, y: f.y + 22, vx: dir * 540, vy: spread * 540,
-          r: 8, dmg: w.abDmg, kind: 'arrow', color: w.color, life: 1, stun: 0,
+          r: 8, dmg: Math.max(1, Math.round(w.abDmg / 2)), kind: 'arrow', color: w.color, life: 1, stun: 0,
         });
         break;
       case 'frostNova':
-        this.spawnShot(i, { x: f.x + W / 2 + dir * 24, y: f.y + 24, vx: dir * 520, vy: 0, r: 16, dmg: w.abDmg, kind: 'spear', color: w.color, life: 0.85, stun: 0.42 });
+        this.spawnShot(i, {
+          x: f.x + W / 2 + dir * 24, y: f.y + 24, vx: dir * 360, vy: 0,
+          r: 16, dmg: w.abDmg, kind: 'spear', color: w.color, life: 1.1, stun: 0, slow: 0.52, slowT: 1.25,
+        });
         break;
       case 'venom':
-        for (const spread of [-0.13, 0, 0.13]) this.spawnShot(i, {
-          x: f.x + W / 2 + dir * 22, y: f.y + 24, vx: dir * 350, vy: spread * 350,
-          r: 11, dmg: w.abDmg, kind: 'toxin', color: w.color, life: 0.8, stun: 0.12,
+        this.spawnShot(i, {
+          x: f.x + W / 2 + dir * 68, y: FLOOR_Y - 28, vx: 0, vy: 0,
+          r: 34, dmg: w.abDmg, kind: 'cloud', color: w.color, life: 1.15, stun: 0, tickT: 0,
         });
         break;
       case 'plasmaField':
-        this.spawnShot(i, { x: f.x + W / 2 + dir * 26, y: f.y + 24, vx: dir * 1400, vy: 0, r: 14, dmg: w.abDmg, kind: 'beam', color: w.color, life: 0.65, stun: 0.2 });
+        this.spawnShot(i, {
+          x: f.x + W / 2 + dir * 26, y: f.y + 24, vx: dir * 1600, vy: 0,
+          r: 12, dmg: w.abDmg, kind: 'beam', color: w.color, life: 0.65, stun: 0, windup: w.specialWindup,
+        });
         break;
     }
   }
@@ -346,10 +371,27 @@ export class Arena {
   private stepShots(s: ArenaState, dt: number): void {
     for (let n = s.shots.length - 1; n >= 0; n--) {
       const q = s.shots[n]!;
-      q.x += q.vx * dt; q.y += q.vy * dt; q.life -= dt;
       const o = s.f[1 - q.owner]!;
+      if ((q.windup ?? 0) > 0) { q.windup = Math.max(0, q.windup! - dt); continue; }
+      if (q.kind === 'cloud') {
+        q.life -= dt;
+        q.tickT = (q.tickT ?? 0) - dt;
+        const inCloud = Math.hypot((o.x + W / 2) - q.x, (o.y + H / 2) - q.y) < q.r + 24;
+        if (inCloud && q.tickT <= 0) {
+          if (o.blocking) {
+            const chip = Math.max(1, Math.round(q.dmg * 0.35));
+            o.hp = Math.max(0, o.hp - chip);
+            this.fx('block', o.x + W / 2, o.y + 22, 1 - q.owner, chip);
+          } else if (o.invuln <= 0) this.damage(1 - q.owner, q.dmg, 0, 0, false, false);
+          q.tickT = 0.36;
+        }
+        if (q.life <= 0) s.shots.splice(n, 1);
+        continue;
+      }
+      q.x += q.vx * dt; q.y += q.vy * dt; q.life -= dt;
       const hit = q.x > o.x - q.r && q.x < o.x + W + q.r && q.y > o.y - q.r && q.y < o.y + H + q.r;
       if (hit) {
+        const cleanHit = o.invuln <= 0;
         if (o.blocking) {
           if (o.guard > 0) { o.counter = COUNTER_WINDOW; this.fx('perfect', o.x + W / 2, o.y + 24, 1 - q.owner); }
           else {
@@ -360,6 +402,10 @@ export class Arena {
         } else {
           this.damage(1 - q.owner, q.dmg, Math.sign(q.vx) * 220, -200, q.dmg >= 20);
           if (q.stun > 0 && o.invuln <= 0) o.hurt = Math.max(o.hurt, q.stun);
+          if (cleanHit && q.slow && q.slowT) {
+            o.slow = Math.min(o.slow, q.slow);
+            o.slowT = Math.max(o.slowT, q.slowT);
+          }
         }
         s.shots.splice(n, 1);
       } else if (q.life <= 0 || q.x < -30 || q.x > ARENA_W + 30) s.shots.splice(n, 1);
@@ -394,12 +440,13 @@ export class Arena {
     }
   }
 
-  private damage(i: number, amount: number, vx: number, vy: number, big: boolean): void {
+  private damage(i: number, amount: number, vx: number, vy: number, big: boolean, flinch = true): void {
     const f = this.s.f[i]!;
     if (f.invuln > 0 || f.hp <= 0 || f.ultT > 0.35) return;
     const st = fighterDef(f.char).stats;
     f.hp = Math.max(0, f.hp - Math.max(1, Math.round(amount / st.defence)));
-    f.hurt = (big ? 0.34 : 0.2) / st.defence; f.invuln = big ? 0.6 : 0.12; f.vx = vx; f.vy = vy; f.ground = false; f.dash = 0;
+    f.hurt = flinch ? (big ? 0.34 : 0.2) / st.defence : 0; f.invuln = big ? 0.6 : 0.12;
+    if (flinch) { f.vx = vx; f.vy = vy; f.ground = false; f.dash = 0; }
     f.chain = 0; f.hist = [];
     f.energy = Math.min(1, f.energy + 0.1); f.ult = Math.min(1, f.ult + 0.05);
     const a = this.s.f[1 - i]!; a.energy = Math.min(1, a.energy + 0.14); a.ult = Math.min(1, a.ult + 0.09);
