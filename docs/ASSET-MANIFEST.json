@@ -1,0 +1,48 @@
+{
+  "source": {
+    "archive": "Arena_Icons.zip, Characters_and_UI.zip, Weapon_Concepts.zip",
+    "usage": "Concept references only; these images are not production animation sprites."
+  },
+  "arenaControls": [
+    {
+      "output": "public/img/arena-controls/punch.webp",
+      "source": "Arena_Icons.zip: arena_icons_4x2_sheet.png",
+      "processing": "Flood-filled the sheet background, cropped the actual fist artwork, and resized it for touch controls."
+    },
+    {
+      "outputs": [
+        "public/img/arena-controls/kick.svg",
+        "public/img/arena-controls/heavy.svg",
+        "public/img/arena-controls/jump.svg",
+        "public/img/arena-controls/dash.svg",
+        "public/img/arena-controls/block.svg",
+        "public/img/arena-controls/grab.svg",
+        "public/img/arena-controls/special.svg",
+        "public/img/arena-controls/ultimate.svg"
+      ],
+      "source": "Original vector artwork",
+      "processing": "Distinct action symbols; malformed clipped PNG fragments from the archive are not used."
+    }
+  ],
+  "conceptArt": [
+    {
+      "outputs": [
+        "public/img/fighter-concepts/01_red_flame.webp",
+        "public/img/fighter-concepts/02_blue_lightning.webp",
+        "public/img/fighter-concepts/03_purple_void.webp",
+        "public/img/fighter-concepts/06_ice_guardian.webp"
+      ],
+      "source": "Characters_and_UI.zip",
+      "processing": "Static WebP previews resized to 384px; original PNG copies are excluded from the app."
+    },
+    {
+      "outputs": [
+        "public/img/weapon-concepts/01_cyber_katana_blue.webp",
+        "public/img/weapon-concepts/02_inferno_blade_red.webp",
+        "public/img/weapon-concepts/03_void_scythe_red.webp"
+      ],
+      "source": "Weapon_Concepts.zip",
+      "processing": "First frames of the supplied GIF concepts exported as static WebP previews; unused reference frames are excluded."
+    }
+  ]
+}

@@ -2,7 +2,8 @@
  *  Combat kit has its own voices: punch, kick, heavy, block, perfect, break, grab, ultimate, combo. */
 import { save } from './save.js';
 export type Sfx = 'jump' | 'land' | 'attack' | 'kick' | 'heavy' | 'hit' | 'hurt' | 'coin' | 'click' | 'dash' | 'special'
-  | 'win' | 'lose' | 'boss' | 'block' | 'perfect' | 'break' | 'grab' | 'ult' | 'combo' | 'ready';
+  | 'win' | 'lose' | 'boss' | 'block' | 'perfect' | 'break' | 'grab' | 'ult' | 'combo' | 'ready'
+  | 'cyber' | 'inferno' | 'void' | 'quake' | 'bow' | 'frost' | 'toxic' | 'plasma';
 const SOUNDS: Record<Sfx, [OscillatorType, number, number, number]> = { // wave, from Hz, to Hz, seconds
   jump: ['square', 260, 520, 0.12], land: ['sine', 140, 70, 0.08], attack: ['sawtooth', 520, 160, 0.1], hit: ['square', 200, 60, 0.12],
   hurt: ['sawtooth', 300, 80, 0.3], coin: ['square', 990, 1480, 0.09], click: ['triangle', 600, 900, 0.06], dash: ['sine', 700, 200, 0.18],
@@ -10,6 +11,9 @@ const SOUNDS: Record<Sfx, [OscillatorType, number, number, number]> = { // wave,
   kick: ['sawtooth', 330, 110, 0.14], heavy: ['square', 150, 42, 0.28], block: ['sine', 820, 240, 0.08],
   perfect: ['triangle', 1180, 1760, 0.16], break: ['square', 180, 46, 0.24], grab: ['sawtooth', 220, 640, 0.12],
   ult: ['sawtooth', 90, 980, 0.5], combo: ['square', 660, 990, 0.09], ready: ['triangle', 880, 1320, 0.2],
+  cyber: ['triangle', 940, 220, 0.12], inferno: ['sawtooth', 180, 58, 0.3], void: ['sine', 160, 680, 0.28],
+  quake: ['square', 95, 38, 0.36], bow: ['triangle', 760, 1200, 0.16], frost: ['sine', 880, 240, 0.26],
+  toxic: ['sawtooth', 260, 130, 0.18], plasma: ['square', 220, 1180, 0.32],
 };
 class Audio {
   ctx: AudioContext | null = null;
@@ -49,4 +53,8 @@ class Audio {
   resume(): void { void this.ctx?.resume(); }
 }
 export const audio = new Audio();
+export const weaponSound = (id: string, fallback: Sfx = 'attack'): Sfx => ({
+  cyberkatana: 'cyber', infernoblade: 'inferno', voidreaper: 'void', quakehammer: 'quake',
+  pulsebow: 'bow', frostspear: 'frost', toxicclaws: 'toxic', plasmacannon: 'plasma',
+}[id] as Sfx | undefined) ?? fallback;
 export function buzz(ms: number): void { if (save.settings.vibrate && 'vibrate' in navigator) { try { navigator.vibrate(ms); } catch { /* unsupported */ } } }

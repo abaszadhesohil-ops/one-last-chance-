@@ -20,15 +20,19 @@
     <div id="bossbar" hidden><small id="bossname"></small><div class="bar boss"><i id="bossfill"></i></div></div>
     <div id="msg"></div>
     <div id="touch">
-      <div class="pad left"><button data-action="left" aria-label="Left">◀</button><button data-action="right" aria-label="Right">▶</button></div>
+      <div class="pad left virtual-stick" data-stick aria-label="Movement joystick">
+        <span class="stick-ring"><i class="stick-knob"></i></span>
+        <button class="stick-direction left" data-action="left" aria-label="Move left">◀</button>
+        <button class="stick-direction right" data-action="right" aria-label="Move right">▶</button>
+      </div>
       <div class="pad right">
-        <button data-action="interact" id="usebtn" class="small">USE</button><button data-action="special" id="specialbtn" class="small">✦</button>
-        <button data-action="down" class="small">▼</button><button data-action="attack" class="atk">⚔</button><button data-action="jump" class="jmp">▲</button>
+        <button data-action="interact" id="usebtn" class="small">USE</button><button data-action="special" id="specialbtn" class="small" aria-label="Special ability"><img class="control-icon" src="img/arena-controls/special.svg" alt=""></button>
+        <button data-action="down" class="small" aria-label="Dash"><img class="control-icon" src="img/arena-controls/dash.svg" alt=""></button><button data-action="attack" class="atk" aria-label="Attack"><img class="control-icon" src="img/arena-controls/punch.webp" alt=""></button><button data-action="jump" class="jmp" aria-label="Jump"><img class="control-icon" src="img/arena-controls/jump.svg" alt=""></button>
       </div>
       <div class="pad duelgrid" aria-hidden="false">
-        <button data-action="jump" class="jmp" aria-label="Jump">▲</button><button data-action="special" id="duelspecial" class="small" aria-label="Special ability">✦</button><button data-action="ult" id="ultbtn" class="ult" aria-label="Ultimate attack">★</button>
-        <button data-action="punch" class="atk" aria-label="Punch">⚔</button><button data-action="kick" class="kick" aria-label="Kick">K</button><button data-action="heavy" class="heavy" aria-label="Heavy attack">H</button>
-        <button data-action="down" class="small" aria-label="Dash">»</button><button data-action="block" class="blk" aria-label="Block">B</button><button data-action="grab" class="grab" aria-label="Grab">G</button>
+        <button data-action="jump" class="jmp" aria-label="Jump"><img class="control-icon" src="img/arena-controls/jump.svg" alt=""></button><button data-action="special" id="duelspecial" class="small" aria-label="Special ability"><img class="control-icon" src="img/arena-controls/special.svg" alt=""></button><button data-action="ult" id="ultbtn" class="ult" aria-label="Ultimate attack"><img class="control-icon" src="img/arena-controls/ultimate.svg" alt=""></button>
+        <button data-action="punch" class="atk" aria-label="Punch"><img class="control-icon" src="img/arena-controls/punch.webp" alt=""></button><button data-action="kick" class="kick" aria-label="Kick"><img class="control-icon" src="img/arena-controls/kick.svg" alt=""></button><button data-action="heavy" class="heavy" aria-label="Heavy attack"><img class="control-icon" src="img/arena-controls/heavy.svg" alt=""></button>
+        <button data-action="down" class="small" aria-label="Dash"><img class="control-icon" src="img/arena-controls/dash.svg" alt=""></button><button data-action="block" class="blk" aria-label="Block"><img class="control-icon" src="img/arena-controls/block.svg" alt=""></button><button data-action="grab" class="grab" aria-label="Grab"><img class="control-icon" src="img/arena-controls/grab.svg" alt=""></button>
       </div>
     </div>
   </div>

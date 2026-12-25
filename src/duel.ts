@@ -6,13 +6,13 @@ import { loadChar, CharId, CHAR_IDS } from './game/sprites.js';
 import { fx } from './game/render.js';
 import { createLink, Link } from './services/net.js';
 import { input } from './services/input.js';
-import { audio, buzz } from './services/audio.js';
+import { audio, buzz, weaponSound } from './services/audio.js';
 import { save } from './services/save.js';
 import { fighterDef } from './data/fighters.js';
 import { arenaDef, ARENAS } from './data/arenas.js';
 import { ARSENAL } from './data/arsenal.js';
 
-export const PROTOCOL = 3;
+export const PROTOCOL = 4;
 const TIMEOUT = 6000, GRACE = 12000;
 export type DuelStatus = 'idle' | 'hosting' | 'searching' | 'joining' | 'lobby' | 'loading' | 'playing';
 export interface Room { ip: string; name: string; }
@@ -41,15 +41,20 @@ const validFighter = (f: unknown): boolean => {
   const a = f as Record<string, unknown>;
   return !!a && Number.isFinite(a['x']) && Number.isFinite(a['y']) && Number.isFinite(a['hp']) && Number.isFinite(a['wins'])
     && Number.isFinite(a['ult']) && Number.isFinite(a['ultT']) && Number.isFinite(a['chain']) && Number.isFinite(a['counter'])
+    && Number.isFinite(a['slow']) && (a['slow'] as number) >= 0.35 && (a['slow'] as number) <= 1
+    && Number.isFinite(a['slowT']) && (a['slowT'] as number) >= 0
+    && Number.isFinite(a['pullDir']) && Math.abs(a['pullDir'] as number) <= 1
+    && Number.isFinite(a['pullT']) && (a['pullT'] as number) >= 0
     && typeof a['blocking'] === 'boolean' && MOVES.includes(a['move'] as string)
     && (a['char'] === 'base' || CHAR_IDS.includes(a['char'] as CharId))
     && (a['weapon'] === 'sword' || ARSENAL.some((w) => w.id === a['weapon']));
 };
 export const validShot = (q: unknown): boolean => {
   const a = q as Record<string, unknown>;
-  return !!a && Number.isFinite(a['x']) && Number.isFinite(a['y']) && Number.isFinite(a['vx']) && Number.isFinite(a['r'])
+  return !!a && Number.isFinite(a['x']) && Number.isFinite(a['y']) && Number.isFinite(a['vx']) && Number.isFinite(a['vy']) && Number.isFinite(a['r'])
     && Number.isFinite(a['dmg']) && Number.isFinite(a['life']) && (a['owner'] === 0 || a['owner'] === 1)
-    && typeof a['kind'] === 'string' && typeof a['color'] === 'string' && (a['color'] as string).length < 12;
+    && typeof a['kind'] === 'string' && typeof a['color'] === 'string' && (a['color'] as string).length < 12
+    && ['windup', 'slow', 'slowT', 'tickT'].every((key) => a[key] === undefined || Number.isFinite(a[key]));
 };
 export const validState = (s: unknown): s is ArenaState => {
   const a = s as ArenaState;
@@ -96,7 +101,7 @@ export class Duel {
     });
     return link;
   }
-  async host(name: string): Promise<void> {
+  async host(name = ''): Promise<void> {
     const link = this.open(); this.me = 0; this.status = 'hosting'; this.message = 'Waiting for the other player…'; this.changed();
     try { this.address = await link.host({ name: name || 'ONE LAST CHANCE' }); } catch { if (this.link === link) this.fail('Could not open a room.'); return; }
     this.changed();
@@ -132,8 +137,9 @@ export class Duel {
     const mineIdx = this.me === 0 ? 0 : 1;
     const mineKit = kits[mineIdx]!, otherKit = kits[1 - mineIdx]!;
     const jobs: Promise<unknown>[] = [];
-    jobs.push(loadChar(mineKit).then((imgs) => { this.view.attach(mineIdx as 0 | 1, imgs); this.loadProgress = 0.5; }));
-    if (otherKit !== mineKit) jobs.push(loadChar(otherKit).then((imgs) => { this.view.attach((1 - mineIdx) as 0 | 1, imgs); this.loadProgress = 1; }));
+    // Sheets may be absent (procedural fallback) — a failed load must not block the handshake.
+    jobs.push(loadChar(mineKit).then((imgs) => { this.view.attach(mineIdx as 0 | 1, imgs); this.loadProgress = 0.5; }).catch(() => { this.loadProgress = 0.5; }));
+    if (otherKit !== mineKit) jobs.push(loadChar(otherKit).then((imgs) => { this.view.attach((1 - mineIdx) as 0 | 1, imgs); this.loadProgress = 1; }).catch(() => { this.loadProgress = 1; }));
     void Promise.all(jobs).then(() => {
       this.loadProgress = 1; this.loaded = true;
       if (this.me === 1) this.link?.send({ k: 'loadok' });
@@ -209,12 +215,12 @@ export class Duel {
       const ev = save.settings.dmg ? e : { ...e, n: undefined };
       const f: Fighter | undefined = this.state.f[ev.p === 1 ? 1 : 0];
       fx.event(ev, fighterDef(f!.char).color, f!.face);
-      if (ev.type === 'swing') audio.play('attack');
+      if (ev.type === 'swing') audio.play(ev.s === 'kick' ? 'kick' : ev.s === 'grab' ? 'grab' : ev.s === 'heavy' ? 'heavy' : ev.s ? weaponSound(ev.s) : 'attack');
       else if (ev.type === 'hit' || ev.type === 'big') { audio.play('hit'); if (ev.p === this.me) buzz(ev.type === 'big' ? 70 : 30); }
       else if (ev.type === 'jump') audio.play('jump');
       else if (ev.type === 'land') audio.play('land');
       else if (ev.type === 'dash') audio.play('dash');
-      else if (ev.type === 'special') audio.play('special');
+      else if (ev.type === 'special') audio.play(ev.s ? weaponSound(ev.s, 'special') : 'special');
       else if (ev.type === 'shot') audio.play('attack');
       else if (ev.type === 'block') audio.play('block');
       else if (ev.type === 'perfect') { audio.play('perfect'); if (ev.p === this.me) buzz(40); }

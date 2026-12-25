@@ -6,11 +6,13 @@ export type SolidKind = 'ground' | 'block' | 'conveyor' | 'ice' | 'crumble' | 's
 export interface Solid { x: number; y: number; w: number; h: number; kind: SolidKind; dir?: number; t?: number; ox?: number; gone?: boolean; dx?: number; }
 export interface Hazard { x: number; y: number; w: number; h: number; kind: 'spike' | 'laser' | 'icicle' | 'sand'; phase?: number; vy?: number; y0?: number; }
 export interface Item { x: number; y: number; kind: 'coin' | 'shard' | 'gem' | 'heart' | 'checkpoint' | 'lever' | 'crate'; got?: boolean; }
-export type EnemyKind = 'walker' | 'jumper' | 'shooter' | 'flyer';
+export type EnemyKind = 'walker' | 'jumper' | 'shooter' | 'flyer' | 'zombie' | 'brute' | 'assassin' | 'sniper';
 export interface Spawn { x: number; y: number; kind: EnemyKind; marked?: boolean; }
 export interface Level {
   solids: Solid[]; hazards: Hazard[]; items: Item[]; spawns: Spawn[]; ropes: { x: number; y: number; len: number }[];
   length: number; exitX: number; objective: Objective; mechanic: Mechanic; arena?: { x: number; w: number };
+  /** Seal puzzle: press the pads in the mural's order to open the exit gate. */
+  puzzle?: { seq: number[]; pads: { x: number }[]; muralX: number };
 }
 
 export function rng(seed: number): () => number {
@@ -30,7 +32,7 @@ const coins = (L: Level, x: number, y: number, n: number, gap = 36) => { for (le
 /** Appends one segment at x and returns the new right edge. */
 export function addSegment(L: Level, seg: Segment, x: number, r: () => number, difficulty: number): number {
   const enemy = (ex: number) => {
-    const pool: EnemyKind[] = ['walker', 'walker', 'jumper', 'shooter', 'flyer'];
+    const pool: EnemyKind[] = ['walker', 'walker', 'jumper', 'shooter', 'flyer', 'brute', 'assassin', 'sniper'];
     const kind = pool[Math.floor(r() * Math.min(pool.length, 2 + difficulty))]!;
     L.spawns.push({ x: ex, y: kind === 'flyer' ? FLOOR - 120 : FLOOR - 40, kind });
   };
@@ -132,5 +134,14 @@ export function buildLevel(index: number): Level {
     for (const i of [0, 2, starts.length - 1]) L.spawns.push({ x: starts[i]! + 100, y: FLOOR - 40, kind: 'walker', marked: true });
   }
   L.exitX = x + 480; L.length = x + 700;
+  if (objective === 'symbols') {
+    // Three floor pads before the exit gate; the mural at the level start shows the order.
+    L.puzzle = {
+      seq: [0, 1, 2].sort(() => r() - 0.5),
+      pads: [{ x: x + 60 }, { x: x + 190 }, { x: x + 320 }],
+      muralX: starts[0]! + 60,
+    };
+    L.solids.push({ x: x + 420, y: 0, w: 30, h: FLOOR, kind: 'gate' });
+  }
   return L;
 }

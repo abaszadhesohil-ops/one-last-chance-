@@ -7,13 +7,17 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
+        with:
+          node-version: 22
+          cache: npm
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
-      - run: npm install
+      - run: npm ci
       - run: npm test
       - name: LAN socket test
         run: javac -d "$RUNNER_TEMP/lan" native/android/LanCore.java tests/LanTest.java && timeout 60 java -cp "$RUNNER_TEMP/lan" LanTest
@@ -28,6 +32,8 @@ jobs:
       - name: Release build check
         run: ./gradlew assembleRelease
         working-directory: android
+      - name: Prepare release APK artifact
+        run: cp android/app/build/outputs/apk/release/app-release-unsigned.apk one-last-chance-release.apk
       # Optional signed release: add the four ANDROID_* repository secrets (see README).
       - name: Signed release APK
         if: github.event_name != 'pull_request'
@@ -49,4 +55,4 @@ jobs:
         with:
           name: one-last-chance-release-apk
           path: one-last-chance-release.apk
-          if-no-files-found: ignore
+          if-no-files-found: error

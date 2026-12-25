@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Arena, noControls, FLOOR_Y, ULT_DMG } from '../www/js/game/arena.js';
 import { AI, aiParams } from '../www/js/game/ai.js';
+import { ARSENAL } from '../www/js/data/arsenal.js';
+import { moveData } from '../www/js/game/arena.js';
 
 const run = (a, s, c = [noControls(), noControls()]) => { for (let i = 0; i < s * 60; i++) a.step(1 / 60, c); };
 const close = (a) => { run(a, 2.5); a.s.f[0].x = 400; a.s.f[1].x = 440; };
@@ -142,4 +144,34 @@ test('difficulty parameters scale', () => {
   assert.ok(expert.aggr > easy.aggr && expert.block > easy.block && expert.react < easy.react);
   const tank = aiParams('normal', 'tank'), rusher = aiParams('normal', 'rusher');
   assert.ok(tank.spacing > rusher.spacing && tank.block > rusher.block);
+});
+test('the eight added weapons have distinct heavy and special actions', () => {
+  const ids = ['cyberkatana', 'infernoblade', 'voidreaper', 'quakehammer', 'pulsebow', 'frostspear', 'toxicclaws', 'plasmacannon'];
+  assert.ok(ids.every((id) => ARSENAL.some((w) => w.id === id)), 'all requested weapons are selectable in the arsenal');
+  for (const id of ids) {
+    for (let trial = 0; trial < 100; trial++) {
+      const heavy = new Arena({ weapons: [id, 'sword'] });
+      close(heavy);
+      const direction = trial % 2 ? -1 : 1;
+      const ranged = moveData(heavy.s.f[0], 'heavy').ranged;
+      const gap = ranged ? 70 + trial % 5 * 30 : 42 + trial % 4 * 3;
+      heavy.s.f[0].x = direction > 0 ? 300 : 600;
+      heavy.s.f[1].x = heavy.s.f[0].x + direction * gap;
+      heavy.s.f[0].face = direction;
+      heavy.s.f[1].face = -direction;
+      const values = moveData(heavy.s.f[0], 'heavy');
+      assert.ok(values.dmg > 0 && values.reach > 0 && values.cool > 0, `${id} heavy is configured`);
+      hit(heavy, [{ ...noControls(), heavy: 1 }, noControls()], 1.5);
+      assert.ok(heavy.s.f[1].hp < 100, `${id} heavy hits on trial ${trial + 1}`);
+
+      const special = new Arena({ weapons: [id, 'sword'] });
+      close(special);
+      special.s.f[0].x = 400; special.s.f[1].x = trial % 2 ? 444 : 456;
+      special.s.f[0].energy = 1;
+      special.step(1 / 60, [{ ...noControls(), special: 1 }, noControls()]);
+      assert.ok(special.s.f[0].energy < 1, `${id} special consumes energy on trial ${trial + 1}`);
+      assert.ok(special.s.events.some((event) => event.type === 'special' && event.s === id), `${id} special event emitted`);
+      assert.ok(special.s.shots.length > 0 || special.s.f[1].hp < 100 || special.s.f[1].pullT > 0, `${id} special has a combat effect`);
+    }
+  }
 });

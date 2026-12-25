@@ -5,8 +5,15 @@ import { mkdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 const require = createRequire(import.meta.url);
 let pw; try { pw = require('playwright'); } catch { pw = require(execSync('npm root -g').toString().trim() + '/playwright'); }
-const server = spawn('node', ['scripts/serve.mjs'], { env: { ...process.env, PORT: '5199' } });
-await new Promise((r) => server.stdout.once('data', r));
+const port = process.env.BROWSER_TEST_PORT ?? '5199';
+const server = spawn('node', ['scripts/serve.mjs'], { env: { ...process.env, PORT: port } });
+try {
+  await new Promise((resolve, reject) => {
+    server.stdout.once('data', resolve);
+    server.once('error', reject);
+    server.once('exit', (code) => reject(new Error(`test server exited before startup (${code})`)));
+  });
+} catch (e) { server.kill(); throw e; }
 mkdirSync('shots', { recursive: true });
 const browser = await pw.chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
 try {
@@ -18,7 +25,7 @@ try {
   const shot = (n) => page.screenshot({ path: `shots/${n}.png` });
   const tap = (act) => page.click(`#screen [data-act="${act}"]`);
   const screen = () => page.evaluate(() => window.__olc.screen);
-  await page.goto('http://localhost:5199');
+  await page.goto(`http://localhost:${port}`);
   await shot('00_language'); await tap('lang:en');
   await shot('01_splash');
   await tap('start'); await page.waitForSelector('[data-act="go:map"]'); await page.waitForTimeout(300); await shot('02_menu');
@@ -36,6 +43,16 @@ try {
   save = await page.evaluate(() => window.__olc.save);
   assert.equal(save.coins, 3200, 'progress survives reload');
   await tap('start'); await page.waitForSelector('[data-act="go:map"]');
+  await tap('go:kitshop');
+  await page.waitForFunction(() => {
+    const imgs = [...document.querySelectorAll('.fighter-concept')];
+    return imgs.length === 4 && imgs.every((img) => img.complete && img.naturalWidth > 0);
+  });
+  await tap('kittab:weapons');
+  assert.equal(await page.locator('.card').count(), 14, 'all arena weapons are presented in the loadout');
+  assert.ok(await page.locator('.weapon-concept').evaluateAll((imgs) => imgs.length === 3 && imgs.every((img) => img.complete && img.naturalWidth > 0)), 'weapon concept art loads');
+  assert.ok(await page.locator('.card').filter({ hasText: 'STRENGTH:' }).count() >= 8, 'new weapons show strengths and weaknesses');
+  await tap('go:menu');
   // gameplay with real multi-touch (run + jump at once)
   await tap('intro:story:0');
   assert.ok(await page.isVisible('.pad.right [data-action="jump"]'));
@@ -73,11 +90,60 @@ try {
   await page.waitForTimeout(3300); // countdown
   assert.ok(await page.isVisible('.pad.duelgrid'), 'nine-button duel pad shown');
   assert.ok(await page.isVisible('#ultbtn'), 'ultimate button exists');
+  assert.equal(await page.locator('.pad.duelgrid .control-icon').count(), 9, 'every arena action has a supplied icon');
+  assert.ok(await page.locator('.pad.duelgrid .control-icon').evaluateAll((imgs) => imgs.every((img) => img.complete && img.naturalWidth > 0)), 'arena icons load as images');
+  assert.equal(await page.locator('.pad.duelgrid .control-icon').evaluateAll((imgs) => new Set(imgs.map((img) => new URL(img.src).pathname)).size), 9, 'each Arena action uses a distinct icon asset');
+  await page.evaluate(() => { window.__olc.arena.state.f[0].energy = 1; window.__olc.arena.state.f[0].ult = 1; });
+  for (const action of ['jump', 'special', 'ult', 'punch', 'kick', 'heavy', 'down', 'grab']) {
+    const key = action === 'down' ? 'dash' : action;
+    const before = await page.evaluate((field) => window.__olc.arena.mine[field], key);
+    await page.locator(`.pad.duelgrid [data-action="${action}"]`).click({ force: true });
+    await page.waitForTimeout(90);
+    assert.ok(await page.evaluate(({ field, value }) => window.__olc.arena.mine[field] > value, { field: key, value: before }), `${action} button is wired to gameplay`);
+  }
+  const block = await page.locator('.pad.duelgrid [data-action="block"]').boundingBox();
+  await page.mouse.move(block.x + block.width / 2, block.y + block.height / 2); await page.mouse.down(); await page.waitForTimeout(100);
+  assert.ok(await page.evaluate(() => window.__olc.arena.mine.blockHeld), 'block is held while pressed');
+  await page.mouse.up();
   await page.click('.pad.duelgrid [data-action="punch"]'); await page.waitForTimeout(500);
   assert.ok(await page.evaluate(() => window.__olc.arena.state.f[1].hp) <= 100, 'arena fight runs');
   await shot('s_arena_fight');
   await page.click('#pausebtn'); assert.equal(await screen(), 'arenapause'); await shot('s_arenapause');
   await tap('arena:resume'); await page.click('#pausebtn'); await tap('arena:quit'); assert.equal(await screen(), 'menu');
+  // New progression and combat modes
+  await tap('go:profile'); assert.equal(await screen(), 'profile');
+  await page.evaluate(() => { window.__olc.save.skillPoints = 1; });
+  await tap('go:skills'); assert.equal(await screen(), 'skills');
+  await tap('skill:momentum');
+  assert.ok(await page.evaluate(() => window.__olc.save.skills.includes('momentum')), 'skill unlock persists');
+  await page.evaluate(() => window.__olc.act('go:menu'));
+  await tap('go:modes'); await tap('run:zombie:0');
+  assert.equal(await page.evaluate(() => window.__olc.world.run.mode), 'zombie');
+  await page.waitForFunction(() => window.__olc.world.enemies.some((e) => e.kind === 'zombie'));
+  await shot('m_zombie');
+  await page.evaluate(() => window.__olc.act('quit'));
+  await tap('go:modes'); await tap('go:training'); await tap('training:start');
+  assert.equal(await page.evaluate(() => window.__olc.arena.mode), 'training');
+  assert.equal(await page.evaluate(() => window.__olc.arena.ai), null, 'training dummy has no AI');
+  await page.waitForTimeout(3300);
+  const trainingHealth = await page.evaluate(() => window.__olc.arena.state.f.map((f) => f.hp));
+  await page.waitForTimeout(1000);
+  assert.deepEqual(await page.evaluate(() => window.__olc.arena.state.f.map((f) => f.hp)), trainingHealth, 'training dummy does not attack');
+  await page.evaluate(() => {
+    const [player, dummy] = window.__olc.arena.state.f;
+    player.x = 400; dummy.x = 440; dummy.hp = 1;
+  });
+  await page.click('.pad.duelgrid [data-action="punch"]'); await page.waitForTimeout(700);
+  assert.equal(await page.evaluate(() => window.__olc.arena.state.f[1].hp), 100, 'training dummy resets after knockout');
+  assert.equal(await page.evaluate(() => window.__olc.arena.state.phase), 'fight', 'training keeps the session active');
+  await shot('m_training');
+  await page.evaluate(() => window.__olc.act('quit'));
+  await tap('go:modes'); await tap('classic:start');
+  assert.equal(await page.evaluate(() => window.__olc.arena.mode), 'classic');
+  assert.deepEqual(await page.evaluate(() => window.__olc.arena.state.f.map((f) => f.char)), ['volt', 'ember']);
+  assert.deepEqual(await page.evaluate(() => window.__olc.arena.state.f.map((f) => f.weapon)), ['sword', 'sword']);
+  await shot('m_classic');
+  await page.evaluate(() => window.__olc.act('quit'));
   assert.ok(await page.evaluate(() => window.__olc.audio.ctx.state === 'running' && window.__olc.audio.played > 5), 'audio playing');
   // resize
   await page.setViewportSize({ width: 640, height: 360 }); await page.waitForTimeout(300); await shot('09_small');
